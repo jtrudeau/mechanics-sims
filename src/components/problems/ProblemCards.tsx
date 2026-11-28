@@ -28,11 +28,73 @@ export function saveProgress(map: ProgressMap) {
   }
 }
 
+function normalizeSingleNumToken(tok: string): number {
+  let s = tok.trim();
+  if (!s) return Number.NaN;
+  if (s.includes(',') && s.includes('.')) {
+    if (s.lastIndexOf(',') > s.lastIndexOf('.')) {
+      s = s.replace(/\./g, '').replace(',', '.');
+    } else {
+      s = s.replace(/,/g, '');
+    }
+  } else if (s.includes(',')) {
+    const parts = s.split(',');
+    if (parts.length === 2) {
+      s = `${parts[0]}.${parts[1]}`;
+    } else {
+      s = s.replace(/,/g, '');
+    }
+  }
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(s)) {
+    return Number.NaN;
+  }
+  return Number(s);
+}
+
+export function parseStudentNumber(raw: string): number {
+  const cleaned = raw
+    .replace(/[−–—]/g, '-')
+    .replace(/\s*(?:×|\*|x)\s*10\s*\^\s*([+-]?\d+)/i, 'e$1')
+    .trim();
+  if (!cleaned) return Number.NaN;
+
+  const fracMatch = cleaned.match(
+    /^([+-]?[\d.,]+(?:e[+-]?\d+)?)\s*\/\s*([+-]?[\d.,]+(?:e[+-]?\d+)?)(?:\s*(?:[a-zA-Z°%µμ²³].*)?)?$/i
+  );
+  if (fracMatch) {
+    const num = normalizeSingleNumToken(fracMatch[1]);
+    const den = normalizeSingleNumToken(fracMatch[2]);
+    if (!Number.isFinite(num) || !Number.isFinite(den) || Math.abs(den) < 1e-12) {
+      return Number.NaN;
+    }
+    return num / den;
+  }
+
+  const singleMatch = cleaned.match(
+    /^([+-]?[\d.,]+(?:e[+-]?\d+)?)(?:\s*(?:[a-zA-Z°%µμ²³].*)?)?$/i
+  );
+  if (!singleMatch) return Number.NaN;
+  return normalizeSingleNumToken(singleMatch[1]);
+}
+
 export function numericOk(input: string, answer: number, tol = 0.08) {
-  const n = Number(input.replace(/,/g, '').trim());
-  if (!Number.isFinite(n)) return false;
   const abs = Math.max(tol, 0.02 * Math.abs(answer), 0.04);
-  return Math.abs(n - answer) <= abs;
+  const n = parseStudentNumber(input);
+  if (Number.isFinite(n) && Math.abs(n - answer) <= abs) {
+    return true;
+  }
+  // Also accept English thousands commas (e.g. "3,740" for 3740) when answer >= 100
+  const cleaned = input.replace(/[−–—]/g, '-').trim();
+  if (Math.abs(answer) >= 100 && /^[+-]?\d{1,3}(?:,\d{3})+(?:\s*(?:[a-zA-Z°%µμ²³].*)?)?$/.test(cleaned)) {
+    const head = cleaned.match(/^[+-]?[\d,]+/);
+    if (head) {
+      const thousandsN = Number(head[0].replace(/,/g, ''));
+      if (Number.isFinite(thousandsN) && Math.abs(thousandsN - answer) <= abs) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 export function ProblemCard({
@@ -57,6 +119,7 @@ export function ProblemCard({
   const [input, setInput] = useState('');
   const [choice, setChoice] = useState('');
   const [feedback, setFeedback] = useState<'idle' | 'correct' | 'wrong'>(record?.status ?? 'idle');
+  const [signHint, setSignHint] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const copyPrompt = () => {
@@ -71,11 +134,20 @@ export function ProblemCard({
 
   const submit = () => {
     let ok = false;
+    let oppositeSign = false;
     if (problem.kind === 'numeric') {
-      ok = numericOk(input, Number(problem.answer), problem.tolerance);
+      const target = Number(problem.answer);
+      ok = numericOk(input, target, problem.tolerance);
+      if (!ok && Math.abs(target) > 0.1) {
+        const parsed = parseStudentNumber(input);
+        if (Number.isFinite(parsed) && numericOk(String(-parsed), target, problem.tolerance)) {
+          oppositeSign = true;
+        }
+      }
     } else {
       ok = choice === problem.answer;
     }
+    setSignHint(oppositeSign);
     setFeedback(ok ? 'correct' : 'wrong');
     onCheck(problem.id, ok);
   };
@@ -167,25 +239,29 @@ export function ProblemCard({
       )}
       {feedback === 'wrong' && (
         <p className="problems-feedback bad">
-          <X size={15} /> Not yet — check units and sign, then try again.
+          <X size={15} />{' '}
+          {signHint
+            ? 'Magnitude matches, with the opposite sign — check your coordinate axis (+ vs −).'
+            : 'Not yet — check units and sign, then try again.'}
         </p>
       )}
 
+      {problem.hint && (
+        <details className="guide-reveal">
+          <summary>Hint</summary>
+          <p>
+            <MathText text={problem.hint} />
+          </p>
+        </details>
+      )}
+
       {unlocked && (
-        <>
-          <details className="guide-reveal">
-            <summary>Hint</summary>
-            <p>
-              <MathText text={problem.hint} />
-            </p>
-          </details>
-          <details className="guide-reveal answer">
-            <summary>Solution</summary>
-            <p>
-              <MathText text={problem.solution} />
-            </p>
-          </details>
-        </>
+        <details className="guide-reveal answer">
+          <summary>Solution</summary>
+          <p>
+            <MathText text={problem.solution} />
+          </p>
+        </details>
       )}
 
       {onLoadSetup && problem.simParams ? (

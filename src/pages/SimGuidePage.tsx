@@ -164,22 +164,22 @@ export default function SimGuidePage() {
                 )}
               </div>
 
-              {showAnswers && (
-                <>
-                  <details className="guide-reveal">
-                    <summary>Hint</summary>
-                    <p>
-                      <MathText text={problem.hint} />
-                    </p>
-                  </details>
+              {!quiz && (
+                <details className="guide-reveal">
+                  <summary>Hint</summary>
+                  <p>
+                    <MathText text={problem.hint} />
+                  </p>
+                </details>
+              )}
 
-                  <details className="guide-reveal answer">
-                    <summary>Solution</summary>
-                    <p>
-                      <MathText text={problem.answer} />
-                    </p>
-                  </details>
-                </>
+              {showAnswers && (
+                <details className="guide-reveal answer">
+                  <summary>Solution</summary>
+                  <p>
+                    <MathText text={problem.answer} />
+                  </p>
+                </details>
               )}
             </article>
           ))}

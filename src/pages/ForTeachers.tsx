@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { MathText } from '../components/MathText';
 import { SolutionUnlock } from '../components/SolutionUnlock';
 import { forTeachers } from '../content/forTeachers';
 import { TOPIC_GROUP_LABELS, TOPIC_GROUP_ORDER } from '../content/simulations';
@@ -70,7 +71,9 @@ export default function ForTeachers() {
         <h2>Suggested sequence</h2>
         <ol className="guide-list numbered">
           {suggestedSequence.map((s) => (
-            <li key={s}>{s}</li>
+            <li key={s}>
+              <MathText text={s} />
+            </li>
           ))}
         </ol>
       </section>
@@ -80,7 +83,9 @@ export default function ForTeachers() {
           <h2>Revision problems</h2>
           <ul className="guide-list">
             {revisionUse.map((r) => (
-              <li key={r}>{r}</li>
+              <li key={r}>
+                <MathText text={r} />
+              </li>
             ))}
           </ul>
           <div style={{ marginTop: 14 }}>
@@ -116,7 +121,9 @@ export default function ForTeachers() {
                 <div key={sim.simPath} className="glass-panel teachers-index-row">
                   <div>
                     <strong>{sim.title}</strong>
-                    <p className="text-muted">{sim.goal}</p>
+                    <p className="text-muted">
+                      <MathText text={sim.goal} />
+                    </p>
                   </div>
                   <div className="home-card-actions">
                     <Link to={sim.simPath} className="btn-link">

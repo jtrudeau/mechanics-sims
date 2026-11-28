@@ -16,13 +16,13 @@ Share the site with students as you would any other web resource. There is no si
 
 **Problem sets** (`/problems`) — numeric and multiple-choice checks in the browser. Progress stays on that device only.
 
-**For Teachers** (`/for-teachers`) — a short classroom pattern, suggested topic order, and the control to reveal hints and worked solutions.
+**For Teachers** (`/for-teachers`) — a short classroom pattern, suggested topic order, and the control to reveal worked solutions.
 
 ### Keeping solutions out of student view
 
-Hints and worked solutions are **hidden by default**. Check still grades an attempt (correct / not yet) without showing the write-up.
+Worked solutions are **hidden by default**, while short hints stay open during student practice. Check still grades an attempt (correct / not yet) without showing the write-up.
 
-Unlock from **For Teachers** with the instructor passphrase. Unlock lasts for that browser tab; use **Lock solutions** (or close the tab) before handing a machine to a student. **Quiz mode** (`?tab=practice&quiz=1`) keeps answers hidden even after unlock, which is useful on a projector.
+Unlock from **For Teachers** with the instructor passphrase. Unlock lasts for that browser tab; use **Lock solutions** (or close the tab) before handing a machine to a student. **Quiz mode** (`?tab=practice&quiz=1`) keeps both hints and solutions hidden even after unlock, which is useful on a projector.
 
 This is a classroom deterrent, not true access control. The site is a static web app with no accounts: a determined student can still inspect the page source. Do not put the passphrase in student-facing materials or in this README.
 

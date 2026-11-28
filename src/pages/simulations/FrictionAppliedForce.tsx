@@ -2,7 +2,14 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { InlineMath, BlockMath } from 'react-katex';
 import { usePhysicsEngine } from '../../hooks/usePhysicsEngine';
-import { drawArrow, scaleCanvas, drawMixedText, drawCoordinateGrid, resolveColor, fitStage } from '../../components/physics/drawUtils';
+import {
+  createSceneLayout,
+  drawCoordinateGrid,
+  drawMixedText,
+  fitStage,
+  getCanvasTheme,
+  resolveColor,
+} from '../../components/physics/drawUtils';
 import { SimulationLayout } from '../../components/layout/SimulationLayout';
 import { useCanvasStage } from '../../hooks/useCanvasStage';
 import { parseUrlParams } from '../../hooks/useUrlSync';
@@ -11,99 +18,182 @@ import { predictionChallenges } from '../../content/predictionChallenges';
 
 const g = 9.8;
 
-const DEFAULT_PARAMS = {
-  mass: 5.0,
-  mu_s: 0.6,
-  mu_k: 0.4,
-  F_app: 10.0,
+type Params = {
+  mass: number;
+  mu_s: number;
+  mu_k: number;
+  F_app: number;
+  showValues: boolean;
 };
+
+const DEFAULT_PARAMS: Params = {
+  mass: 5.0,
+  mu_s: 0.5,
+  mu_k: 0.3,
+  F_app: 12.0,
+  showValues: false,
+};
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 export default function FrictionAppliedForce() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const plotRef   = useRef<HTMLCanvasElement | null>(null);
-  const sceneWidthRef = useRef<number>(600);
+  const trackSpanMRef = useRef<number>(4.2);
   const stageGen = useCanvasStage(canvasRef);
 
   const [fontsReady, setFontsReady] = useState(false);
+  const [themeRevision, setThemeRevision] = useState(0);
+
   useEffect(() => {
     if (typeof document !== 'undefined' && 'fonts' in document) {
       document.fonts.ready.then(() => setFontsReady(true));
     }
+    if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
+      const obs = new MutationObserver(() => setThemeRevision((r) => r + 1));
+      obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+      return () => obs.disconnect();
+    }
   }, []);
 
   const [searchParams] = useSearchParams();
-  const [params, setParams] = useState(() => parseUrlParams(searchParams, DEFAULT_PARAMS));
+  const [params, setParams] = useState<Params>(() => {
+    const p = parseUrlParams(searchParams, DEFAULT_PARAMS);
+    const mass = clamp(p.mass, 1, 10);
+    const mu_s = clamp(p.mu_s, 0.05, 1.0);
+    const mu_k = clamp(p.mu_k, 0, mu_s);
+    const maxF = Math.max(60, Math.ceil((mu_s * mass * g * 1.4) / 10) * 10);
+    return { ...p, mass, mu_s, mu_k, F_app: clamp(p.F_app, 0, maxF) };
+  });
 
   useEffect(() => {
-    setParams((prev) => parseUrlParams(searchParams, prev));
+    setParams((prev) => {
+      const p = parseUrlParams(searchParams, prev);
+      const mass = clamp(p.mass, 1, 10);
+      const mu_s = clamp(p.mu_s, 0.05, 1.0);
+      const mu_k = clamp(p.mu_k, 0, mu_s);
+      const maxF = Math.max(60, Math.ceil((mu_s * mass * g * 1.4) / 10) * 10);
+      return { ...p, mass, mu_s, mu_k, F_app: clamp(p.F_app, 0, maxF) };
+    });
   }, [searchParams]);
 
-  const [showGraph, setShowGraph] = useState(true);
-  const [state, setState] = useState({ x: 0, v: 0, a: 0, f_friction: 0 });
+  const [state, setState] = useState({ x: 0, v: 0, atBumper: false });
+
+  const F_N = params.mass * g;
+  const fs_max = params.mu_s * F_N;
+  const fk = params.mu_k * F_N;
+  const fAxisMax = Math.max(50, Math.ceil((fs_max * 1.38) / 10) * 10);
+
+  // Instantaneous physical friction & acceleration (honest before bumper stop)
+  const isSliding = state.v > 0.02 || params.F_app > fs_max + 1e-6;
+  const fMag = isSliding ? fk : params.F_app;
+  const aFree = isSliding ? Math.max(0, (params.F_app - fk) / params.mass) : 0;
+
+  const resetMotion = useCallback(() => {
+    setState({ x: 0, v: 0, atBumper: false });
+  }, []);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    let value = parseFloat(e.target.value);
-    if (e.target.name === 'mu_k' && value > params.mu_s) value = params.mu_s;
-    if (e.target.name === 'mu_s' && value < params.mu_k) value = params.mu_k;
-    setParams(prev => ({ ...prev, [e.target.name]: value }));
+    if (e.target.type === 'checkbox') {
+      setParams((prev) => ({ ...prev, [e.target.name]: e.target.checked }));
+      return;
+    }
+    const raw = Number.parseFloat(e.target.value);
+    if (!Number.isFinite(raw)) return;
+
+    setParams((prev) => {
+      const next = { ...prev };
+      if (e.target.name === 'mass') next.mass = clamp(raw, 1, 10);
+      if (e.target.name === 'mu_s') {
+        next.mu_s = clamp(raw, 0.05, 1.0);
+        next.mu_k = Math.min(next.mu_k, next.mu_s);
+      }
+      if (e.target.name === 'mu_k') next.mu_k = clamp(raw, 0, prev.mu_s);
+      const nextMaxF = Math.max(50, Math.ceil((next.mu_s * next.mass * g * 1.38) / 10) * 10);
+      if (e.target.name === 'F_app') {
+        next.F_app = clamp(raw, 0, nextMaxF);
+      } else {
+        next.F_app = clamp(next.F_app, 0, nextMaxF);
+      }
+      return next;
+    });
+
+    if (e.target.name !== 'F_app') {
+      resetMotion();
+    } else if (state.atBumper && raw <= prevThreshold(params)) {
+      resetMotion();
+    }
   };
 
-  const physicsStep = useCallback((dt: number) => {
-    setState(prev => {
-      const F_N    = params.mass * g;
-      const fs_max = params.mu_s * F_N;
-      const fk     = params.mu_k * F_N;
-      let a = 0, f_friction = 0;
+  const physicsStep = useCallback(
+    (dt: number) => {
+      if (dt <= 0) return;
+      setState((prev) => {
+        if (prev.atBumper) return prev;
 
-      if (Math.abs(prev.v) < 0.05) {
-        if (Math.abs(params.F_app) <= fs_max) {
-          f_friction = -params.F_app; a = 0;
+        const normal = params.mass * g;
+        const staticCeil = params.mu_s * normal;
+        const kineticF = params.mu_k * normal;
+
+        let a = 0;
+        if (prev.v > 0.02 || params.F_app > staticCeil + 1e-6) {
+          a = (params.F_app - kineticF) / params.mass;
         } else {
-          f_friction = -Math.sign(params.F_app) * fk;
-          a = (params.F_app + f_friction) / params.mass;
+          return { x: prev.x, v: 0, atBumper: false };
         }
-      } else {
-        f_friction = -Math.sign(prev.v) * fk;
-        a = (params.F_app + f_friction) / params.mass;
-      }
 
-      let v_new = prev.v + a * dt;
-      let x_new = prev.x + prev.v * dt + 0.5 * a * dt * dt;
+        let vNext = prev.v + a * dt;
+        let xNext = prev.x + prev.v * dt + 0.5 * a * dt * dt;
 
-      if (prev.v * v_new < 0 && Math.abs(params.F_app) <= fs_max) {
-        v_new = 0; a = 0; f_friction = -params.F_app;
-      }
-      const w = sceneWidthRef.current;
-      const bw = 80;
-      const scale = 20;
-      const limitX = Math.max(2.0, (w / 2 - bw / 2 - 20) / scale);
-      if (x_new > limitX) {
-        x_new = limitX;
-        v_new = 0;
-        a = 0;
-      }
-      if (x_new < -limitX) {
-        x_new = -limitX;
-        v_new = 0;
-        a = 0;
-      }
-      return { x: x_new, v: v_new, a, f_friction };
-    });
-  }, [params]);
+        // If user lowered F_app below fk while sliding, block comes smoothly to rest
+        if (vNext <= 0) {
+          vNext = 0;
+          if (params.F_app <= staticCeil) {
+            return { x: xNext, v: 0, atBumper: false };
+          }
+        }
 
-  const { isRunning, toggle, reset, stepForward, start } = usePhysicsEngine({
+        const maxTravel = trackSpanMRef.current;
+        if (xNext >= maxTravel) {
+          return { x: maxTravel, v: 0, atBumper: true };
+        }
+
+        return { x: xNext, v: vNext, atBumper: false };
+      });
+    },
+    [params]
+  );
+
+  const { isRunning, toggle, pause, reset, stepForward, start } = usePhysicsEngine({
     onStep: physicsStep,
-    onReset: () => setState({ x: 0, v: 0, a: 0, f_friction: 0 }),
+    onReset: resetMotion,
     fixedDt: 0.01,
   });
 
-  const handleApplyChallenge = useCallback((setup: Record<string, unknown>) => {
-    setState({ x: 0, v: 0, a: 0, f_friction: 0 });
-    setParams((prev) => ({
-      ...prev,
-      ...(setup as Partial<typeof DEFAULT_PARAMS>),
-    }));
-  }, []);
+  useEffect(() => {
+    if (state.atBumper && isRunning) {
+      pause();
+    }
+  }, [state.atBumper, isRunning, pause]);
+
+  const handlePlayToggle = () => {
+    if (!isRunning && state.atBumper) {
+      resetMotion();
+      start();
+      return;
+    }
+    toggle();
+  };
+
+  const handleApplyChallenge = useCallback(
+    (setup: Record<string, unknown>) => {
+      resetMotion();
+      setParams((prev) => ({
+        ...prev,
+        ...(setup as Partial<Params>),
+      }));
+    },
+    [resetMotion]
+  );
 
   const challengeContent = (
     <PredictionGate
@@ -113,341 +203,613 @@ export default function FrictionAppliedForce() {
     />
   );
 
-  useEffect(() => { if (!isRunning) physicsStep(0); }, [params, isRunning, physicsStep]);
-
-  const F_N    = params.mass * g;
-  const fs_max = params.mu_s * F_N;
-  const isStatic = Math.abs(state.v) < 0.05 && Math.abs(params.F_app) <= fs_max;
-
-  // ── Main scene ────────────────────────────────────────────────────────────
+  // ── Unified Side-by-Side Canvas: Block FBD + f(F_app) Curve ───────────────
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const { ctx, w, h, s } = fitStage(canvas, 390);
-    sceneWidthRef.current = w;
+    const sideBySide = (canvas.parentElement?.clientWidth ?? 680) >= 560;
+    const { ctx, w, h, s } = fitStage(canvas, sideBySide ? 420 : 520);
+    const theme = getCanvasTheme();
 
-    // Draw textbook grid paper background first
     drawCoordinateGrid(ctx, w, h, {
-      backgroundColor: '#fcfdfd',
-      gridColor: '#e2e8f0',
-      subdivisionColor: '#f8fafc'
+      backgroundColor: theme.paper,
+      gridColor: theme.gridMajor,
+      subdivisionColor: theme.gridMinor,
     });
 
-    const floorY = h - Math.round(100 + 30 * s);
+    const sceneBox = sideBySide
+      ? { x: 0, y: 0, w: Math.round(w * 0.55), h }
+      : { x: 0, y: 0, w, h: Math.round(h * 0.53) };
+    const chartBox = sideBySide
+      ? { x: sceneBox.w, y: 0, w: w - sceneBox.w, h }
+      : { x: 0, y: sceneBox.h, w, h: h - sceneBox.h };
 
-    // Floor with textbook hatch marks
-    ctx.fillStyle = '#f1f5f9';
-    ctx.fillRect(0, floorY, w, h - floorY);
-    ctx.strokeStyle = '#94a3b8';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(0, floorY); ctx.lineTo(w, floorY); ctx.stroke();
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 1;
-    for (let hx = -50; hx < w + 50; hx += 20) {
-      ctx.beginPath(); ctx.moveTo(hx, floorY); ctx.lineTo(hx + 40, floorY + 40); ctx.stroke();
-    }
-
-    const scale = 20 * s;
-    const cx = w / 2 + state.x * scale;
-    const cy = floorY;
-    const bw = 115 * s, bh = 80 * s;
-
-    // Block shadow + body
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.04)';
-    ctx.fillRect(cx - bw / 2 + 5, cy - bh + 5, bw, bh);
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(cx - bw / 2, cy - bh, bw, bh);
-    ctx.strokeStyle = '#475569'; ctx.lineWidth = 2.5;
-    ctx.strokeRect(cx - bw / 2, cy - bh, bw, bh);
-
-    // Center of mass indicator dot
-    ctx.fillStyle = '#64748b';
-    ctx.beginPath();
-    ctx.arc(cx, cy - bh / 2, 3.5 * s, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Position the italicized mass parameter label 'm' in upper-left of block
-    // completely unobscured by vertical or horizontal force vectors
-    drawMixedText(ctx, cx - bw * 0.28, cy - bh + 22 * s,
-      [{ text: 'm', italic: true }],
-      { fontSize: Math.round(20 * s), color: '#334155', align: 'center', baseline: 'middle', halo: true });
-
-    // Adaptive Force Vector Scale Factor
-    // Standardizes the normal force vector to be exactly 100px on screen.
-    const F_N = params.mass * g;
-    const forceScale = (100 * s) / F_N;
-
-    // 1. Gravity Vector (points straight down from center of mass)
-    const gMag = F_N;
-    const lw = 4.5 * s;
-    const fs = Math.round(18 * s);
-    const gTip = drawArrow(ctx, cx, cy - bh / 2, gMag * forceScale, Math.PI / 2, 'var(--color-gravity)', lw, true);
-    drawMixedText(ctx, gTip.hx, gTip.hy + 14 * s,
-      [{ text: 'F', italic: true, vector: true }, { text: 'g', italic: false, subscript: true }],
-      { fontSize: fs, color: 'var(--color-gravity)', align: 'center', baseline: 'top', halo: true });
-
-    // 2. Normal Force Vector (points straight up from center of mass)
-    const nTip = drawArrow(ctx, cx, cy - bh / 2, F_N * forceScale, -Math.PI / 2, 'var(--color-normal)', lw, true);
-    drawMixedText(ctx, nTip.hx, nTip.hy - 14 * s,
-      [{ text: 'F', italic: true, vector: true }, { text: 'N', italic: false, subscript: true }],
-      { fontSize: fs, color: 'var(--color-normal)', align: 'center', baseline: 'bottom', halo: true });
-
-    // 3. Applied Force Vector (points left/right from center of mass)
-    if (Math.abs(params.F_app) > 0.1) {
-      const dir = params.F_app >= 0 ? 0 : Math.PI;
-      const tip = drawArrow(ctx, cx, cy - bh / 2,
-        Math.abs(params.F_app) * forceScale, dir,
-        'var(--color-force-app)', lw, true);
-      drawMixedText(ctx, tip.hx + (params.F_app >= 0 ? 14 : -14) * s, cy - bh / 2,
-        [{ text: 'F', italic: true, vector: true }, { text: 'app', italic: false, subscript: true }],
-        { fontSize: fs, color: 'var(--color-force-app)',
-          align: params.F_app >= 0 ? 'left' : 'right', baseline: 'middle', halo: true });
-    }
-
-    // 4. Friction Force Vector (points left/right from contact floor surface)
-    if (Math.abs(state.f_friction) > 0.1) {
-      const dir = state.f_friction >= 0 ? 0 : Math.PI;
-      const ftip = drawArrow(ctx, cx, cy - 2,
-        Math.abs(state.f_friction) * forceScale, dir,
-        'var(--color-friction)', lw, true);
-      drawMixedText(ctx, ftip.hx + (state.f_friction >= 0 ? 14 : -14) * s, cy - 16 * s,
-        [{ text: 'f', italic: true, vector: true }],
-        { fontSize: fs, color: 'var(--color-friction)',
-          align: state.f_friction >= 0 ? 'left' : 'right', baseline: 'middle', halo: true });
-    }
-
-    // 5. Velocity Vector (kinematic quantity, independent scale)
-    if (Math.abs(state.v) > 0.1) {
-      const dir = state.v >= 0 ? 0 : Math.PI;
-      const vtip = drawArrow(ctx, cx, cy - bh - 24 * s,
-        Math.abs(state.v) * 16 * s, dir,
-        'var(--color-vel)', lw, true);
-      drawMixedText(ctx, vtip.hx + (state.v >= 0 ? 14 : -14) * s, cy - bh - 24 * s,
-        [{ text: 'v', italic: true, vector: true }],
-        { fontSize: fs, color: 'var(--color-vel)',
-          align: state.v >= 0 ? 'left' : 'right', baseline: 'middle', halo: true });
-    }
-  }, [state, params, fontsReady, stageGen]);
-
-  // ── f vs F_app mini plot ──────────────────────────────────────────────────
-  useEffect(() => {
-    if (!showGraph) return;
-    const canvas = plotRef.current;
-    if (!canvas) return;
-    const ctx = scaleCanvas(canvas, canvas.parentElement!.clientWidth, 220);
-    const w = canvas.parentElement!.clientWidth;
-    const h = 220;
-
-    ctx.clearRect(0, 0, w, h);
-
-    const padL = 58, padR = 14, padT = 14, padB = 42;
-    const chartW = w - padL - padR;
-    const chartH = h - padT - padB;
-
-    const fMax = 50;
-    const mapFx = (f: number) => padL + (f / fMax) * chartW;
-    const mapFy = (f: number) => h - padB - (f / fMax) * chartH;
-
-    const fk     = params.mu_k * F_N;
-
-    // Background regions: STATIC from 0 to fs_max, KINETIC from fs_max to fMax
-    ctx.fillStyle = '#f0fdf4';
-    ctx.fillRect(mapFx(0), padT, mapFx(fs_max) - mapFx(0), chartH);
-    ctx.fillStyle = '#fff7ed';
-    ctx.fillRect(mapFx(fs_max), padT, padL + chartW - mapFx(fs_max), chartH);
-
-    // Region labels
-    drawMixedText(ctx, mapFx(fs_max / 2), padT + 8,
-      [{ text: 'STATIC' }],
-      { fontSize: 12, color: '#15803d', align: 'center', baseline: 'top', halo: true });
-    drawMixedText(ctx, mapFx((fs_max + fMax) / 2), padT + 8,
-      [{ text: 'KINETIC' }],
-      { fontSize: 12, color: '#c2410c', align: 'center', baseline: 'top', halo: true });
-
-    // Border
-    ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.5;
-    ctx.strokeRect(padL, padT, chartW, chartH);
-
-    // Tick labels
-    const ticks = [0, 10, 20, 30, 40, 50];
-    for (const v of ticks) {
-      drawMixedText(ctx, mapFx(v), padT + chartH + 12,
-        [{ text: v.toString() }], { fontSize: 12, color: '#475569', align: 'center' });
-      drawMixedText(ctx, padL - 8, mapFy(v),
-        [{ text: v.toString() }], { fontSize: 12, color: '#475569', align: 'right' });
-    }
-
-    // X-axis title:  F_app (N)
-    drawMixedText(
-      ctx, padL + chartW / 2, h - 6,
-      [{ text: 'F', italic: true }, { text: 'app', subscript: true }, { text: '  (N)' }],
-      { fontSize: 14, color: '#334155', align: 'center', baseline: 'bottom' }
-    );
-
-    // Y-axis title:  f  (N)  — rotated
+    // Subtle divider between apparatus panel and characteristic curve
     ctx.save();
-    ctx.translate(14, padT + chartH / 2);
-    ctx.rotate(-Math.PI / 2);
-    drawMixedText(
-      ctx, 0, 0,
-      [{ text: 'f', italic: true }, { text: '  (N)' }],
-      { fontSize: 14, color: '#334155', align: 'center' }
-    );
+    ctx.strokeStyle = theme.gridMajor;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    if (sideBySide) {
+      ctx.moveTo(sceneBox.w, 14);
+      ctx.lineTo(sceneBox.w, h - 14);
+    } else {
+      ctx.moveTo(14, sceneBox.h);
+      ctx.lineTo(w - 14, sceneBox.h);
+    }
+    ctx.stroke();
     ctx.restore();
 
-    // Theoretical curve:
-    // 0 -> fs_max: slope 1 (f = F_app)
-    // fs_max -> fMax: drops to fk (f = fk)
-    ctx.strokeStyle = '#0284c7'; ctx.lineWidth = 2.5;
+    // ── Panel 1: Block & Free-Body Vectors ──
+    ctx.save();
     ctx.beginPath();
-    ctx.moveTo(mapFx(0),      mapFy(0));
-    ctx.lineTo(mapFx(fs_max), mapFy(fs_max));
-    ctx.lineTo(mapFx(fs_max), mapFy(fk));
-    ctx.lineTo(mapFx(fMax),   mapFy(fk));
+    ctx.rect(sceneBox.x, sceneBox.y, sceneBox.w, sceneBox.h);
+    ctx.clip();
+
+    const scene = createSceneLayout(sceneBox.w, sceneBox.h, Math.round(10 * s));
+    const lw = 4.2 * s;
+    const fs = Math.round(17 * s);
+
+    const floorY = Math.round(sceneBox.h * 0.56);
+    const benchH = 16 * s;
+    const bw = Math.round(86 * s);
+    const bh = Math.round(58 * s);
+    const startCx = Math.round(Math.max(88 * s, sceneBox.w * 0.28));
+    const bumperRight = sceneBox.w - Math.round(28 * s);
+    const maxTravelPx = Math.max(60, bumperRight - bw / 2 - startCx);
+    const pxPerMeter = 36 * s;
+    const maxTravelM = Math.max(1.8, maxTravelPx / pxPerMeter);
+    trackSpanMRef.current = maxTravelM;
+
+    const clampedX = Math.min(state.x, maxTravelM);
+    const cx = startCx + clampedX * (maxTravelPx / maxTravelM);
+    const blockLeft = cx - bw / 2;
+    const blockRight = cx + bw / 2;
+    const blockTop = floorY - bh;
+    const blockCy = floorY - bh / 2;
+
+    // Cross-hatched floor band
+    ctx.save();
+    ctx.fillStyle = theme.surfaceFill;
+    ctx.fillRect(14, floorY, sceneBox.w - 28, benchH);
+    ctx.beginPath();
+    ctx.rect(14, floorY, sceneBox.w - 28, benchH);
+    ctx.clip();
+    ctx.strokeStyle = theme.hatch;
+    ctx.lineWidth = 1.1;
+    for (let hx = 0; hx < sceneBox.w + 24; hx += 14) {
+      ctx.beginPath();
+      ctx.moveTo(hx, floorY);
+      ctx.lineTo(hx - benchH, floorY + benchH);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.strokeStyle = theme.surfaceStroke;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(14, floorY);
+    ctx.lineTo(sceneBox.w - 14, floorY);
+    ctx.stroke();
+    scene.addBox(14, floorY, sceneBox.w - 28, benchH, 3 * s);
+
+    // Right bumper stop
+    ctx.save();
+    ctx.strokeStyle = state.atBumper ? (theme.isDark ? '#fda4af' : '#dc2626') : theme.axis;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(bumperRight + 2, floorY);
+    ctx.lineTo(bumperRight + 2, floorY - 22 * s);
+    ctx.stroke();
+    ctx.fillStyle = state.atBumper ? (theme.isDark ? '#fda4af' : '#dc2626') : theme.axis;
+    ctx.fillRect(bumperRight - 2 * s, floorY - 20 * s, 4 * s, 10 * s);
+    ctx.restore();
+    scene.addBox(bumperRight - 4 * s, floorY - 22 * s, 8 * s, 22 * s, 4 * s);
+
+    // Block body + centered parameter label m
+    ctx.save();
+    ctx.fillStyle = theme.isDark ? 'rgba(0, 0, 0, 0.42)' : 'rgba(15, 23, 42, 0.06)';
+    ctx.fillRect(blockLeft + 3 * s, blockTop + 3 * s, bw, bh);
+
+    ctx.fillStyle = theme.isDark ? '#1e2f48' : '#f8fafc';
+    ctx.strokeStyle = theme.isDark ? '#cbd5e1' : '#475569';
+    ctx.lineWidth = 2.3;
+    ctx.beginPath();
+    ctx.roundRect(blockLeft, blockTop, bw, bh, 6 * s);
+    ctx.fill();
     ctx.stroke();
 
-    // Drop line at fs_max
-    ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+    drawMixedText(ctx, cx, blockCy, [{ text: 'm', italic: true }], {
+      fontSize: Math.round(19 * s),
+      color: theme.ink,
+      align: 'center',
+      baseline: 'middle',
+    });
+    ctx.restore();
+    scene.addBox(blockLeft, blockTop, bw, bh, 6 * s);
+
+    // Monotonic vector scaling across both horizontal and vertical forces
+    const refForce = Math.max(F_N * 0.75, fAxisMax * 0.65, 35);
+    const vecLen = (F: number, cap: number) =>
+      F <= 0.08 ? 0 : Math.min(cap, 18 * s + (52 * s * F) / refForce);
+
+    // 1. Upward Normal Force \vec{F}_N from top center
+    scene.drawVectorWithLabel(ctx, {
+      x: cx,
+      y: blockTop,
+      len: vecLen(F_N, Math.max(26 * s, blockTop - 28 * s)),
+      angle: -Math.PI / 2,
+      color: 'var(--color-normal)',
+      label: [
+        { text: 'F', italic: true, vector: true },
+        { text: 'N', subscript: true, italic: true },
+      ],
+      lineWidth: lw,
+      fontSize: fs,
+      halo: theme.halo,
+      adaptDark: true,
+      gap: 9 * s,
+      minReach: 24 * s,
+      preferredSide: 1,
+    });
+
+    // 2. Downward Gravitational Force \vec{F}_g from bottom center
+    scene.drawVectorWithLabel(ctx, {
+      x: cx,
+      y: floorY,
+      len: vecLen(F_N, Math.max(26 * s, sceneBox.h - floorY - 28 * s)),
+      angle: Math.PI / 2,
+      color: 'var(--color-gravity)',
+      label: [
+        { text: 'F', italic: true, vector: true },
+        { text: 'g', subscript: true, italic: true },
+      ],
+      lineWidth: lw,
+      fontSize: fs,
+      halo: theme.halo,
+      adaptDark: true,
+      gap: 10 * s,
+      minReach: 26 * s,
+      preferredSide: 1,
+    });
+
+    // 3. Applied Force \vec{F}_{app} from right face (when nonzero)
+    if (params.F_app > 0.1) {
+      const maxRight = Math.max(24 * s, sceneBox.w - blockRight - 28 * s);
+      scene.drawVectorWithLabel(ctx, {
+        x: blockRight,
+        y: blockCy,
+        len: vecLen(params.F_app, maxRight),
+        angle: 0,
+        color: 'var(--color-force-app)',
+        label: [
+          { text: 'F', italic: true, vector: true },
+          { text: 'app', subscript: true },
+        ],
+        lineWidth: lw,
+        fontSize: fs,
+        halo: theme.halo,
+        adaptDark: true,
+        gap: 10 * s,
+        minReach: 26 * s,
+        preferredSide: -1,
+      });
+    }
+
+    // 4. Friction Force \vec{f}_s or \vec{f}_k along contact surface
+    if (fMag > 0.1) {
+      const maxLeft = Math.max(24 * s, blockLeft - 24 * s);
+      scene.drawVectorWithLabel(ctx, {
+        x: blockLeft,
+        y: floorY - 3 * s,
+        len: vecLen(fMag, maxLeft),
+        angle: Math.PI,
+        color: 'var(--color-friction)',
+        label: [
+          { text: 'f', italic: true, vector: true },
+          { text: isSliding ? 'k' : 's', subscript: true, italic: true },
+        ],
+        lineWidth: lw,
+        fontSize: fs,
+        halo: theme.halo,
+        adaptDark: true,
+        gap: 10 * s,
+        minReach: 24 * s,
+        preferredSide: -1,
+      });
+    }
+
+    // 5. Acceleration \vec{a} in sky lane strictly to the right of \vec{F}_N
+    if (aFree > 0.02 && !state.atBumper) {
+      const ax = cx + 18 * s;
+      const ay = blockTop - 18 * s;
+      const aLen = clamp((18 + aFree * 8) * s, 22 * s, Math.max(24 * s, sceneBox.w - ax - 28 * s));
+      scene.drawVectorWithLabel(ctx, {
+        x: ax,
+        y: ay,
+        len: aLen,
+        angle: 0,
+        color: 'var(--color-accel)',
+        label: [{ text: 'a', italic: true, vector: true }],
+        lineWidth: lw * 0.82,
+        fontSize: fs,
+        halo: theme.halo,
+        adaptDark: true,
+        gap: 9 * s,
+        minReach: 22 * s,
+        preferredSide: -1,
+      });
+    }
+
+    if (state.atBumper) {
+      drawMixedText(
+        ctx,
+        sceneBox.w / 2,
+        sceneBox.h - 14 * s,
+        [{ text: 'Stopped at bumper — click Play or Reset', sans: true }],
+        {
+          fontSize: Math.round(12.5 * s),
+          color: theme.isDark ? '#fda4af' : '#991b1b',
+          align: 'center',
+          baseline: 'bottom',
+          halo: theme.halo,
+          adaptDark: true,
+        }
+      );
+    }
+    ctx.restore();
+
+    // ── Panel 2: Characteristic Friction Curve f vs F_app ──
+    const padL = 52;
+    const padR = 18;
+    const padT = 28;
+    const padB = 42;
+    const plotX = chartBox.x + padL;
+    const plotY = chartBox.y + padT;
+    const plotW = Math.max(60, chartBox.w - padL - padR);
+    const plotH = Math.max(60, chartBox.h - padT - padB);
+
+    const mapX = (fVal: number) => plotX + (fVal / fAxisMax) * plotW;
+    const mapY = (fVal: number) => plotY + plotH - (fVal / fAxisMax) * plotH;
+
+    // Subtle static vs kinetic regime shading
+    ctx.save();
+    ctx.fillStyle = theme.isDark ? 'rgba(52, 211, 153, 0.06)' : 'rgba(22, 163, 74, 0.05)';
+    ctx.fillRect(plotX, plotY, mapX(fs_max) - plotX, plotH);
+    ctx.fillStyle = theme.isDark ? 'rgba(251, 191, 36, 0.05)' : 'rgba(217, 119, 6, 0.05)';
+    ctx.fillRect(mapX(fs_max), plotY, plotX + plotW - mapX(fs_max), plotH);
+
+    // Regime headers inside plot top
+    if (mapX(fs_max) - plotX > 46) {
+      drawMixedText(ctx, (plotX + mapX(fs_max)) / 2, plotY + 10, [{ text: 'static', sans: true }], {
+        fontSize: 11.5,
+        color: theme.isDark ? '#6ee7b7' : '#15803d',
+        align: 'center',
+        baseline: 'top',
+      });
+    }
+    if (plotX + plotW - mapX(fs_max) > 46) {
+      drawMixedText(
+        ctx,
+        (mapX(fs_max) + plotX + plotW) / 2,
+        plotY + 10,
+        [{ text: 'kinetic', sans: true }],
+        {
+          fontSize: 11.5,
+          color: theme.isDark ? '#fcd34d' : '#b45309',
+          align: 'center',
+          baseline: 'top',
+        }
+      );
+    }
+
+    ctx.strokeStyle = theme.axis;
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(plotX, plotY, plotW, plotH);
+
+    const tickStep = fAxisMax <= 60 ? 10 : fAxisMax <= 120 ? 20 : 25;
+    for (let tv = 0; tv <= fAxisMax; tv += tickStep) {
+      drawMixedText(ctx, mapX(tv), plotY + plotH + 12, [{ text: String(tv) }], {
+        fontSize: 11.5,
+        color: theme.inkMuted,
+        align: 'center',
+        baseline: 'middle',
+        halo: theme.halo,
+        adaptDark: true,
+      });
+      drawMixedText(ctx, plotX - 7, mapY(tv), [{ text: String(tv) }], {
+        fontSize: 11.5,
+        color: theme.inkMuted,
+        align: 'right',
+        baseline: 'middle',
+        halo: theme.halo,
+        adaptDark: true,
+      });
+    }
+
+    // Axis titles in KaTeX math
+    drawMixedText(
+      ctx,
+      plotX + plotW / 2,
+      chartBox.y + chartBox.h - 6,
+      [
+        { text: 'F', italic: true },
+        { text: 'app', subscript: true },
+        { text: ' (N)' },
+      ],
+      {
+        fontSize: 13.5,
+        color: theme.ink,
+        align: 'center',
+        baseline: 'bottom',
+        halo: theme.halo,
+        adaptDark: true,
+      }
+    );
+
+    ctx.save();
+    ctx.translate(chartBox.x + 15, plotY + plotH / 2);
+    ctx.rotate(-Math.PI / 2);
+    drawMixedText(ctx, 0, 0, [{ text: 'f', italic: true }, { text: ' (N)' }], {
+      fontSize: 13.5,
+      color: theme.ink,
+      align: 'center',
+      baseline: 'middle',
+      halo: theme.halo,
+      adaptDark: true,
+    });
+    ctx.restore();
+
+    // Dashed threshold guide at f_{s,max}
+    ctx.strokeStyle = theme.axis;
+    ctx.lineWidth = 1.1;
+    ctx.setLineDash([4, 4]);
     ctx.beginPath();
-    ctx.moveTo(mapFx(fs_max), padT + chartH);
-    ctx.lineTo(mapFx(fs_max), mapFy(fs_max));
+    ctx.moveTo(mapX(fs_max), plotY + plotH);
+    ctx.lineTo(mapX(fs_max), mapY(fs_max));
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Current operating point
-    const currF_app = Math.min(params.F_app, fMax);
-    const currF     = Math.abs(state.f_friction);
-    ctx.fillStyle   = resolveColor('var(--color-friction)');
+    // Characteristic piecewise curve
+    const curveColor = theme.isDark ? '#7dd3fc' : '#0284c7';
+    ctx.strokeStyle = curveColor;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.arc(mapFx(currF_app), mapFy(currF), 6, 0, 2 * Math.PI);
+    ctx.moveTo(mapX(0), mapY(0));
+    ctx.lineTo(mapX(fs_max), mapY(fs_max));
+    ctx.lineTo(mapX(fs_max), mapY(fk));
+    ctx.lineTo(mapX(fAxisMax), mapY(fk));
+    ctx.stroke();
+
+    // Peak & plateau math callouts (placed with clean clearance)
+    drawMixedText(
+      ctx,
+      Math.max(plotX + 26, mapX(fs_max) - 6),
+      Math.max(plotY + 24, mapY(fs_max) - 8),
+      [
+        { text: 'f', italic: true },
+        { text: 's,max', subscript: true },
+      ],
+      {
+        fontSize: 13,
+        color: curveColor,
+        align: 'right',
+        baseline: 'bottom',
+        halo: theme.halo,
+        adaptDark: true,
+      }
+    );
+
+    if (fs_max - fk > fAxisMax * 0.06) {
+      drawMixedText(
+        ctx,
+        plotX + plotW - 6,
+        mapY(fk) - 8,
+        [
+          { text: 'f', italic: true },
+          { text: 'k', subscript: true, italic: true },
+        ],
+        {
+          fontSize: 13,
+          color: curveColor,
+          align: 'right',
+          baseline: 'bottom',
+          halo: theme.halo,
+          adaptDark: true,
+        }
+      );
+    }
+
+    // Live operating point
+    const dotColor = resolveColor('var(--color-friction)', true);
+    ctx.fillStyle = dotColor;
+    ctx.beginPath();
+    ctx.arc(mapX(Math.min(params.F_app, fAxisMax)), mapY(fMag), 5.5, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
-  }, [state, params, F_N, fs_max, fontsReady, showGraph]);
+    ctx.strokeStyle = theme.paper;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  }, [F_N, aFree, fAxisMax, fMag, fk, fontsReady, fs_max, isSliding, params.F_app, stageGen, state.atBumper, state.x, themeRevision]);
+
+  const regimeBadge = state.atBumper
+    ? { label: 'Stopped at bumper', cls: 'is-stopped' }
+    : isSliding
+      ? { label: 'Sliding (kinetic)', cls: 'is-kinetic' }
+      : { label: 'Static (at rest)', cls: 'is-static' };
 
   return (
     <SimulationLayout
       title="Static and Kinetic Friction"
-      description="1D Dynamics — The transition from static grip to kinetic sliding."
+      description="Raise the applied push to trace static grip up to break-away and the drop to kinetic friction."
       slug="friction"
       shareParams={params as unknown as Record<string, unknown>}
       challengeContent={challengeContent}
-
       actionsContent={
         <>
-          <button onClick={toggle}>{isRunning ? 'Pause' : 'Play'}</button>
-          <button className="secondary" onClick={() => stepForward(0.05)} title="Advance 1 frame (+0.05s)">Step</button>
-          <button className="secondary" onClick={reset}>Reset</button>
+          <button type="button" onClick={handlePlayToggle}>
+            {isRunning ? 'Pause' : 'Play'}
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => stepForward(0.05)}
+            title="Advance by 0.05 s"
+          >
+            Step
+          </button>
+          <button type="button" className="secondary" onClick={reset}>
+            Reset
+          </button>
         </>
       }
-
       running={isRunning}
-
       canvasContent={
         <>
-          <div style={{ padding: '10px 16px', borderBottom: '1px solid var(--border-color)', display: 'flex', gap: '14px', fontSize: '13px', background: '#f8fafc', flexWrap: 'wrap', alignItems: 'center' }}>
-            <span style={{ color: 'var(--color-force-app)', fontWeight: 600 }}>→ <InlineMath math="\vec{F}_{\text{app}}" /></span>
-            <span style={{ color: 'var(--color-friction)',  fontWeight: 600 }}>→ <InlineMath math="\vec{f}" /></span>
-            <span style={{ color: 'var(--color-normal)',    fontWeight: 600 }}>→ <InlineMath math="\vec{F}_N" /></span>
-            <span style={{ color: 'var(--color-gravity)',   fontWeight: 600 }}>→ <InlineMath math="\vec{F}_g" /></span>
-            <span style={{ color: 'var(--color-vel)',       fontWeight: 600 }}>→ <InlineMath math="\vec{v}" /></span>
-            <span style={{ marginLeft: 'auto', fontWeight: 700, fontSize: '12px', padding: '3px 12px', borderRadius: 99,
-              background: isStatic ? '#dcfce7' : '#fef3c7',
-              color:      isStatic ? '#166534' : '#92400e' }}>
-              {isStatic ? 'STATIC' : 'KINETIC'}
+          <div className="sim-canvas-legend">
+            <span className="sim-legend-item" style={{ color: 'var(--color-force-app)' }}>
+              <span className="sim-legend-swatch" aria-hidden="true" />
+              <InlineMath math="\vec{F}_{\text{app}}" />
             </span>
+            <span className="sim-legend-item" style={{ color: 'var(--color-friction)' }}>
+              <span className="sim-legend-swatch" aria-hidden="true" />
+              <InlineMath math={isSliding ? '\\vec{f}_k' : '\\vec{f}_s'} />
+            </span>
+            <span className="sim-legend-item" style={{ color: 'var(--color-normal)' }}>
+              <span className="sim-legend-swatch" aria-hidden="true" />
+              <InlineMath math="\vec{F}_N" />
+            </span>
+            <span className="sim-legend-item" style={{ color: 'var(--color-gravity)' }}>
+              <span className="sim-legend-swatch" aria-hidden="true" />
+              <InlineMath math="\vec{F}_g" />
+            </span>
+            {isSliding && !state.atBumper && (
+              <span className="sim-legend-item" style={{ color: 'var(--color-accel)' }}>
+                <span className="sim-legend-swatch" aria-hidden="true" />
+                <InlineMath math="\vec{a}" />
+              </span>
+            )}
+            <span className={`sim-regime-badge ${regimeBadge.cls}`}>{regimeBadge.label}</span>
           </div>
-          <div className="sim-stage sim-stage-split" style={{ ['--sim-stage-h' as string]: showGraph ? '380px' : '560px' }}>
+
+          <div className="sim-stage" style={{ ['--sim-stage-h' as string]: '424px' }}>
             <canvas ref={canvasRef} style={{ display: 'block', width: '100%', height: '100%' }} />
           </div>
-          <div style={{ borderTop: '1px solid var(--border-color)', background: '#fff' }}>
-            <div 
-              onClick={() => setShowGraph(p => !p)}
-              style={{ 
-                padding: '8px 16px', 
-                display: 'flex', 
-                justifyContent: 'space-between', 
-                alignItems: 'center', 
-                cursor: 'pointer',
-                background: '#f8fafc',
-                userSelect: 'none'
-              }}
-            >
-              <span style={{ fontSize: '13px', fontWeight: 600, color: '#475569' }}>
-                Friction <InlineMath math="f" /> vs Applied Force <InlineMath math="F_{\text{app}}" />
+
+          {params.showValues && (
+            <div className="sim-canvas-footer">
+              <span>
+                <InlineMath math="f_{s,\max}" /> = <strong>{fs_max.toFixed(1)} N</strong>
               </span>
-              <button 
-                type="button" 
-                className="secondary" 
-                style={{ padding: '2px 10px', fontSize: '12px', height: 'auto', lineHeight: '1.4' }}
-                onClick={(e) => { e.stopPropagation(); setShowGraph(p => !p); }}
-              >
-                {showGraph ? '▲ Collapse Graph' : '▼ Expand Graph'}
-              </button>
+              <span>
+                <InlineMath math={isSliding ? 'f_k' : 'f_s'} /> ={' '}
+                <strong>{fMag.toFixed(2)} N</strong>
+              </span>
+              <span>
+                <InlineMath math="a" /> ={' '}
+                <strong>{state.atBumper ? '0.00 m/s² (at bumper)' : `${aFree.toFixed(2)} m/s²`}</strong>
+              </span>
             </div>
-            {showGraph && (
-              <div style={{ width: '100%', height: '220px', background: '#fff' }}>
-                <canvas ref={plotRef} style={{ display: 'block', width: '100%', height: '100%' }} />
-              </div>
-            )}
-          </div>
+          )}
         </>
       }
-
       theoryContent={
-        <div style={{ padding: '16px', fontSize: '15px', lineHeight: '1.6' }}>
+        <div style={{ padding: '12px 4px 4px', fontSize: '15px', lineHeight: '1.6' }}>
           <p>
-            When a pushing force <InlineMath math="F_{\text{app}}" /> is applied to a stationary object, <strong>static friction</strong> (<InlineMath math="f_s" />) pushes back with an equal and opposite force to keep the object at rest.
+            Below the slip threshold, static friction <InlineMath math="f_s" /> adjusts to match{' '}
+            <InlineMath math="F_{\text{app}}" />, keeping <InlineMath math="\Sigma F_x = 0" />:
           </p>
-          <BlockMath math="f_s \le \mu_s F_N" />
+          <BlockMath math="f_s = F_{\text{app}} \le f_{s,\max} = \mu_s F_N" />
           <p>
-            The object only accelerates once the applied force exceeds the maximum static friction threshold. Once moving, the opposing force drops to a constant <strong>kinetic friction</strong> (<InlineMath math="f_k" />).
+            Once <InlineMath math="F_{\text{app}} > f_{s,\max}" />, sliding begins and friction drops
+            to a constant kinetic value <InlineMath math="f_k = \mu_k F_N" />, giving acceleration:
           </p>
-          <BlockMath math="f_k = \mu_k F_N" />
-          <p>
-            <strong>Interactive:</strong> Gradually increase the Applied Force slider. Watch static friction grow to match it until "break-away" — notice the drop on the graph and the badge switch above.
-          </p>
+          <BlockMath math="a = \frac{F_{\text{app}} - \mu_k F_N}{m}" />
         </div>
       }
-
       controlsContent={
         <>
-          <ControlRow label={<><InlineMath math="m" /> (kg)</>}                     name="mass"  min="1"  max="20" step="0.1"  value={params.mass} onChange={handleChange} onReset={() => setParams(p => ({ ...p, mass: DEFAULT_PARAMS.mass }))} />
-          <ControlRow label={<>Static <InlineMath math="\mu_s" /></>}               name="mu_s"  min="0"  max="1"  step="0.01" value={params.mu_s} onChange={handleChange} onReset={() => setParams(p => ({ ...p, mu_s: DEFAULT_PARAMS.mu_s }))} />
-          <ControlRow label={<>Kinetic <InlineMath math="\mu_k" /></>}              name="mu_k"  min="0"  max="1"  step="0.01" value={params.mu_k} onChange={handleChange} onReset={() => setParams(p => ({ ...p, mu_k: DEFAULT_PARAMS.mu_k }))} />
-          <ControlRow label={<><InlineMath math="F_{\text{app}}" /> (N)</>}         name="F_app" min="0" max="50" step="0.5" value={params.F_app} onChange={handleChange} onReset={() => setParams(p => ({ ...p, F_app: DEFAULT_PARAMS.F_app }))} />
-        </>
-      }
+          <ControlRow
+            label={
+              <>
+                Mass <InlineMath math="m" /> (kg)
+              </>
+            }
+            name="mass"
+            min="1"
+            max="10"
+            step="0.5"
+            value={params.mass}
+            onChange={handleChange}
+            onReset={() => {
+              resetMotion();
+              setParams((p) => ({ ...p, mass: DEFAULT_PARAMS.mass }));
+            }}
+          />
+          <ControlRow
+            label={
+              <>
+                Static <InlineMath math="\mu_s" />
+              </>
+            }
+            name="mu_s"
+            min="0.05"
+            max="1"
+            step="0.01"
+            value={params.mu_s}
+            onChange={handleChange}
+            onReset={() => setParams((p) => ({ ...p, mu_s: DEFAULT_PARAMS.mu_s, mu_k: Math.min(p.mu_k, DEFAULT_PARAMS.mu_s) }))}
+          />
+          <ControlRow
+            label={
+              <>
+                Kinetic <InlineMath math="\mu_k" />
+              </>
+            }
+            name="mu_k"
+            min="0"
+            max={params.mu_s.toFixed(2)}
+            step="0.01"
+            value={params.mu_k}
+            onChange={handleChange}
+            onReset={() => setParams((p) => ({ ...p, mu_k: Math.min(DEFAULT_PARAMS.mu_k, p.mu_s) }))}
+          />
+          <ControlRow
+            label={
+              <>
+                Applied <InlineMath math="F_{\text{app}}" /> (N)
+              </>
+            }
+            name="F_app"
+            min="0"
+            max={String(fAxisMax)}
+            step="0.5"
+            value={params.F_app}
+            onChange={handleChange}
+            onReset={() => {
+              resetMotion();
+              setParams((p) => ({ ...p, F_app: DEFAULT_PARAMS.F_app }));
+            }}
+          />
 
-      metricsContent={
-        <>
-          <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '8px', borderBottom: '1px solid var(--border-color)', marginBottom: '8px' }}>
-            <span className="text-muted">Normal force <InlineMath math="F_N" /></span>
-            <span style={{ fontWeight: 600 }}>{F_N.toFixed(1)} N</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '8px', borderBottom: '1px solid var(--border-color)', marginBottom: '8px' }}>
-            <span className="text-muted">Max static <InlineMath math="\mu_s F_N" /></span>
-            <span style={{ fontWeight: 600 }}>{fs_max.toFixed(1)} N</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '8px', borderBottom: '1px solid var(--border-color)', marginBottom: '8px' }}>
-            <span className="text-muted">Net force <InlineMath math="F_{\text{net}}" /></span>
-            <span style={{ fontWeight: 600 }}>{(params.F_app + state.f_friction).toFixed(2)} N</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '8px', borderBottom: '1px solid var(--border-color)', marginBottom: '8px' }}>
-            <span className="text-muted">Acceleration <InlineMath math="a" /></span>
-            <span style={{ fontWeight: 600, color: 'var(--color-accel)' }}>{state.a.toFixed(2)} m/s²</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '8px', borderBottom: '1px solid var(--border-color)', marginBottom: '8px' }}>
-            <span className="text-muted">Velocity <InlineMath math="v" /></span>
-            <span style={{ fontWeight: 600, color: 'var(--color-vel)' }}>{state.v.toFixed(2)} m/s</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span className="text-muted">Friction <InlineMath math="f" /></span>
-            <span style={{ fontWeight: 600, color: 'var(--color-friction)' }}>{Math.abs(state.f_friction).toFixed(2)} N</span>
+          <div style={{ marginTop: '4px' }}>
+            <label className="sim-toggle-row">
+              <input
+                type="checkbox"
+                name="showValues"
+                checked={params.showValues}
+                onChange={handleChange}
+              />
+              <span>Show values</span>
+            </label>
           </div>
         </>
       }
     />
   );
+}
+
+function prevThreshold(p: Params) {
+  return p.mu_s * p.mass * g;
 }
 
 const ControlRow = ({
@@ -469,27 +831,35 @@ const ControlRow = ({
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onReset?: () => void;
 }) => (
-  <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr 65px auto', gap: '8px', alignItems: 'center', marginBottom: '8px' }}>
-    <label style={{ fontSize: '13px', fontWeight: 500 }}>{label}</label>
-    <input type="range" name={name} min={min} max={max} step={step}
-      value={value} onChange={onChange} />
-    <input type="number" name={name} value={value}
-      onChange={onChange} style={{ fontSize: '13px', padding: '4px 6px' }} />
+  <div className="sim-control-row">
+    <label htmlFor={`fr-${name}`}>{label}</label>
+    <input
+      id={`fr-${name}`}
+      type="range"
+      name={name}
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      onChange={onChange}
+    />
+    <input
+      type="number"
+      name={name}
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      aria-label={`${name} numeric value`}
+      onChange={onChange}
+    />
     {onReset && (
       <button
         type="button"
+        className="sim-param-reset"
         onClick={onReset}
         title="Reset parameter to default"
-        style={{
-          padding: '2px 6px',
-          fontSize: '11px',
-          lineHeight: 1,
-          border: '1px solid var(--border-color)',
-          borderRadius: '4px',
-          background: 'transparent',
-          cursor: 'pointer',
-          color: 'var(--text-muted)'
-        }}
+        aria-label={`Reset ${name}`}
       >
         ↺
       </button>

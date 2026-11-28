@@ -8,11 +8,10 @@ export const forceTableGuide: SimGuideContent = {
     'Connect graphical vector addition with component sums.',
   ],
   howToUse: [
-    'Start with two forces and display components and resultant.',
-    'Adjust magnitudes and angles until you can predict $\\sum F_x$ and $\\sum F_y$.',
-    'Use Apply equilibrant to lock a 4th force that cancels $\\vec{R}$.',
-    'Try Random challenge: predict the hidden force before revealing.',
-    'Use the component table in Live Dynamics as a numeric check of the arrows.',
+    'Drag any pulley around the degree rim (or use the sliders) to adjust force angles.',
+    'Click Release pin to test whether the central ring stays centered in equilibrium.',
+    'Toggle Resultant or Equilibrant to compare the vector sum against a balancing force, or click Apply equilibrant.',
+    'Click Random challenge to practice balancing two given forces with a third force.',
   ],
   watchFors: [
     'Thinking equilibrium means no forces act on the ring.',
@@ -21,13 +20,13 @@ export const forceTableGuide: SimGuideContent = {
     'Assuming three-force equilibrium requires equal magnitudes.',
   ],
   canvasTips: [
-    'Angles are measured counterclockwise from $+x$ unless noted otherwise.',
-    'Resultant $\\vec{R}$ points with the vector sum; equilibrant is opposite $\\vec{R}$.',
-    'Component arrows help you see why a large force can still cancel.',
-    'Challenge mode hides one force vector until you Reveal.',
+    'Angles are measured counterclockwise from $+x$ around the rim.',
+    'Drag a rim pulley directly on the canvas to sweep its angle smoothly.',
+    'Resultant $\\vec{R}$ points with the vector sum; equilibrant $\\vec{E}$ is opposite $\\vec{R}$.',
+    'Enable Show values to check $\\sum F_x$, $\\sum F_y$, and resultant magnitude $R$.',
   ],
   tryThis:
-    'Place two equal forces $120^\\circ$ apart and inspect $\\vec{R}$. Can two such forces alone produce equilibrium? Then introduce a third force.',
+    'Place two equal forces $120^\\circ$ apart, turn on Resultant $\\vec{R}$, then add a third force and drag its pulley until Release pin holds the ring centered.',
   revisionProblems: [
     {
       id: 'ft-1',

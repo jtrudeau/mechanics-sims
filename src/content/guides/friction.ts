@@ -27,7 +27,7 @@ export const frictionGuide: SimGuideContent = {
     'Velocity appears only after kinetic friction takes over and net force is nonzero.',
   ],
   tryThis:
-    'Compute $f_{s,\\max}$ from $\\mu_s$ and $m$, then raise $F_\\mathrm{app}$ until motion begins. Compare your threshold with the Live Dynamics reading.',
+    'Compute $f_{s,\\max}$ from $\\mu_s$ and $m$, then raise $F_\\mathrm{app}$ until sliding begins and observe the break-away drop on the $f(F_\\mathrm{app})$ curve.',
   revisionProblems: [
     {
       id: 'fr-1',

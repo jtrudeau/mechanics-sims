@@ -14,7 +14,7 @@ afterEach(() => {
   cleanup();
 });
 import { PredictionGate } from '../src/components/pedagogy/PredictionGate';
-import { MultiStepCard, ProblemCard } from '../src/components/problems/ProblemCards';
+import { MultiStepCard, ProblemCard, numericOk, parseStudentNumber } from '../src/components/problems/ProblemCards';
 import { TopicGuideView } from '../src/components/layout/TopicGuideView';
 import { forTeachers } from '../src/content/forTeachers';
 import { newtonsThirdLawGuide } from '../src/content/guides/newtons-third-law';
@@ -30,6 +30,51 @@ import type { PredictionChallenge } from '../src/content/predictionChallenges';
 vi.mock('../src/components/physics/drawUtils', () => ({
   drawArrow: vi.fn(() => ({ hx: 0, hy: 0 })),
   drawMixedText: vi.fn(),
+  drawSmoothLabel: vi.fn(),
+  measureMixedText: vi.fn(() => ({ width: 20, ascent: 10, descent: 6 })),
+  mixedTextBounds: vi.fn(() => ({ left: 0, top: 0, right: 20, bottom: 16 })),
+  resolveColor: vi.fn((c: string) => c),
+  scaleCanvas: vi.fn(() => new Proxy({}, { get: () => () => undefined, set: () => true })),
+  getCanvasTheme: vi.fn(() => ({
+    isDark: false,
+    paper: '#fcfdfd',
+    gridMajor: '#e2e8f0',
+    gridMinor: '#f4f7fa',
+    halo: '#fcfdfd',
+    ink: '#0f172a',
+    inkMuted: '#475569',
+    axis: '#94a3b8',
+    zeroLine: '#cbd5e1',
+    surfaceFill: '#f1f5f9',
+    surfaceStroke: '#64748b',
+    hatch: '#cbd5e1',
+    badgeBg: '#f8fafc',
+    badgeBorder: '#cbd5e1',
+  })),
+  createSceneLayout: vi.fn(() => ({
+    addBox: vi.fn(),
+    addCircle: vi.fn(),
+    addSegment: vi.fn(),
+    placeVectorLabel: vi.fn(() => ({
+      x: 0,
+      y: 0,
+      align: 'center',
+      baseline: 'middle',
+      box: { left: 0, top: 0, right: 20, bottom: 16 },
+    })),
+    placeSideLabel: vi.fn(() => ({
+      x: 0,
+      y: 0,
+      align: 'center',
+      baseline: 'middle',
+      box: { left: 0, top: 0, right: 20, bottom: 16 },
+    })),
+    drawVectorWithLabel: vi.fn(() => ({
+      hx: 0,
+      hy: 0,
+      labelBox: { left: 0, top: 0, right: 20, bottom: 16 },
+    })),
+  })),
   placeTipLabel: vi.fn((x: number, y: number) => ({ x, y, align: 'center', baseline: 'middle' })),
   placeLabelBeyond: vi.fn((x: number, y: number) => ({ x, y, align: 'center', baseline: 'middle' })),
   placeLabelBeside: vi.fn((x: number, y: number) => ({ x, y, align: 'center', baseline: 'middle' })),
@@ -81,19 +126,21 @@ function withRouter(ui: ReactNode, path = '/') {
 }
 
 describe('predict then observe', () => {
-  it('hides the explanation until Apply, then shows it with the observe prompt', () => {
+  it('withholds correctness styling and explanation until Apply, then reveals both', () => {
     const onApply = vi.fn();
     render(<PredictionGate challenges={[challenge]} onApplySetup={onApply} defaultExpanded />);
 
-    fireEvent.click(screen.getByRole('button', { name: /It matches the push/ }));
+    const optBtn = screen.getByRole('button', { name: /It matches the push/ });
+    fireEvent.click(optBtn);
     expect(screen.queryByText(/EXPLANATION_SECRET/)).toBeNull();
     expect(screen.queryByText(/OBSERVE_SECRET/)).toBeNull();
-    expect(screen.getByRole('button', { name: /It matches the push/ }).className).toContain(
-      'selected-correct'
-    );
+    expect(optBtn.className).toContain('is-selected');
+    expect(optBtn.className).not.toContain('selected-correct');
+    expect(optBtn.className).not.toContain('selected-incorrect');
 
     fireEvent.click(screen.getByRole('button', { name: /Apply Setup/ }));
     expect(onApply).toHaveBeenCalledWith({ F_app: 4 });
+    expect(optBtn.className).toContain('selected-correct');
     expect(screen.getByText(/EXPLANATION_SECRET/)).toBeTruthy();
     expect(screen.getByText(/OBSERVE_SECRET/)).toBeTruthy();
   });
@@ -233,11 +280,30 @@ describe("Newton's third law text and canvas", () => {
     expect(setup).not.toHaveProperty('scenario');
   });
 
-  it('does not render a velocity chart', () => {
+  it('does not render a velocity chart or Live Dynamics panel', () => {
     withRouter(<NewtonsThirdLaw />, '/simulations/newtons-third-law');
     expect(document.body.textContent).not.toContain('vs time');
     expect(document.body.textContent).not.toContain('Collapse Graph');
+    expect(document.body.textContent).not.toContain('Live Dynamics');
     expect(document.querySelector('input[name="m1"]')).toBeTruthy();
+  });
+
+  it('computes |F12| = m1 |a| for leftward push (F_app < 0) and guards zero-mass URLs', () => {
+    withRouter(
+      <NewtonsThirdLaw />,
+      '/simulations/newtons-third-law?m1=5&m2=3&F_app=-16&showValues=true'
+    );
+    expect(document.body.textContent).toContain('-2.00 m/s²');
+    expect(document.body.textContent).toContain('+10.00 N');
+    expect(document.body.textContent).toContain('-10.00 N');
+
+    cleanup();
+    withRouter(
+      <NewtonsThirdLaw />,
+      '/simulations/newtons-third-law?m1=0&m2=0&F_app=10&showValues=true'
+    );
+    expect(document.body.textContent).not.toContain('NaN');
+    expect(document.body.textContent).not.toContain('Infinity');
   });
 });
 
@@ -252,5 +318,58 @@ describe('teacher notes and rotational difficulties', () => {
     const text = rotationalKinematicsGuide.watchFors.join(' ');
     expect(text).not.toContain('\\tau');
     expect(text).not.toContain('I\\alpha');
+  });
+});
+
+describe('student numeric parser, unlocked hints, and split-pane embed', () => {
+  it('accepts French decimal commas, fractions, scientific notation, Unicode minus, and trailing units', () => {
+    expect(parseStudentNumber('2,67')).toBeCloseTo(2.67, 5);
+    expect(numericOk('2,67', 2.67, 0.08)).toBe(true);
+    expect(numericOk('8/3', 2.67, 0.08)).toBe(true);
+    expect(numericOk('8/3 s', 2.67, 0.08)).toBe(true);
+    expect(numericOk('−8.0 N', -8, 0.08)).toBe(true);
+    expect(numericOk('3,740', 3740, 40)).toBe(true);
+    expect(numericOk('3.74e3 N', 3740, 40)).toBe(true);
+    expect(numericOk('3,74 × 10^3', 3740, 40)).toBe(true);
+    expect(numericOk('1.96 m/s²', 1.96, 0.08)).toBe(true);
+    expect(numericOk('12 34', 12, 0.5)).toBe(false);
+    expect(numericOk('8/0', 0, 0.5)).toBe(false);
+  });
+
+  it('shows student Hint while keeping worked Solution locked until teacher unlock', () => {
+    const crest = homeworkBySet.circular.find((p) => p.id === 'hw-cm-1');
+    const part = crest?.parts[0];
+    if (!part) throw new Error('missing hw-cm-1a');
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <ol>
+          <ProblemCard problem={part} onCheck={() => {}} unlocked={false} />
+        </ol>
+      </MemoryRouter>
+    );
+    expect(screen.getByText('Hint')).toBeTruthy();
+    expect(screen.queryByText('Solution')).toBeNull();
+    unmount();
+
+    render(
+      <MemoryRouter>
+        <ol>
+          <ProblemCard problem={part} onCheck={() => {}} unlocked={true} />
+        </ol>
+      </MemoryRouter>
+    );
+    expect(screen.getByText('Hint')).toBeTruthy();
+    expect(screen.getByText('Solution')).toBeTruthy();
+  });
+
+  it('renders interactive Play and Parameters inside ?embed=1 split-pane mode', () => {
+    withRouter(
+      <NewtonsThirdLaw />,
+      '/simulations/newtons-third-law?embed=1'
+    );
+    expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
+    expect(screen.getByText('Parameters')).toBeTruthy();
+    expect(document.querySelector('input[name="m1"]')).toBeTruthy();
   });
 });

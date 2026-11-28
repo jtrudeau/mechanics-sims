@@ -1,8 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { InlineMath, BlockMath } from 'react-katex';
+import { BlockMath, InlineMath } from 'react-katex';
 import { usePhysicsEngine } from '../../hooks/usePhysicsEngine';
-import { drawArrow, drawMixedText, drawCoordinateGrid, resolveColor, fitStage, placeLabelBeside, placeLabelBeyond } from '../../components/physics/drawUtils';
+import {
+  createSceneLayout,
+  drawArrow,
+  drawCoordinateGrid,
+  drawMixedText,
+  fitStage,
+  getCanvasTheme,
+  resolveColor,
+  type CanvasTheme,
+} from '../../components/physics/drawUtils';
 import { SimulationLayout } from '../../components/layout/SimulationLayout';
 import { useCanvasStage } from '../../hooks/useCanvasStage';
 import { parseUrlParams } from '../../hooks/useUrlSync';
@@ -11,6 +20,7 @@ import { predictionChallenges } from '../../content/predictionChallenges';
 
 const g = 9.8;
 const TURN_NUDGE = 0.006;
+const SPEED_OPTIONS = [0.25, 0.5, 1] as const;
 
 type TrackPresetId = 'ramp' | 'valley' | 'hill';
 
@@ -19,20 +29,22 @@ type TrackPreset = {
   label: string;
   xMin: number;
   xMax: number;
-  startX: number;
+  defaultStartX: number;
   startDirection: 1 | -1;
   y: (x: number) => number;
   dy: (x: number) => number;
+  d2y: (x: number) => number;
 };
 
 type Params = {
   mass: number;
   initialSpeed: number;
   preset: TrackPresetId;
+  startX: number;
   frictionEnabled: boolean;
   muK: number;
   showEnergyBars: boolean;
-  showWorkGraph: boolean;
+  showComponents: boolean;
 };
 
 type SimState = {
@@ -46,6 +58,8 @@ type SimState = {
 type Metrics = {
   height: number;
   speed: number;
+  normalForce: number;
+  frictionForce: number;
   kinetic: number;
   potential: number;
   mechanical: number;
@@ -53,103 +67,201 @@ type Metrics = {
   workGravity: number;
   workFriction: number;
   dissipated: number;
-  ledgerResidual: number;
 };
 
 const TRACK_PRESETS: Record<TrackPresetId, TrackPreset> = {
   ramp: {
     id: 'ramp',
-    label: 'Ramp',
+    label: 'Straight ramp',
     xMin: -6,
     xMax: 6,
-    startX: -5.4,
+    defaultStartX: -5.4,
     startDirection: 1,
     y: (x) => 1.72 - 0.22 * x,
-    dy: () => -0.22
+    dy: () => -0.22,
+    d2y: () => 0,
   },
   valley: {
     id: 'valley',
-    label: 'Valley',
+    label: 'Parabolic valley',
     xMin: -6,
     xMax: 6,
-    startX: -5.15,
+    defaultStartX: -5.15,
     startDirection: 1,
     y: (x) => 0.34 + 0.062 * x * x,
-    dy: (x) => 0.124 * x
+    dy: (x) => 0.124 * x,
+    d2y: () => 0.124,
   },
   hill: {
     id: 'hill',
     label: 'Hill / turning point',
     xMin: -6,
     xMax: 6,
-    startX: -5.25,
+    defaultStartX: -5.25,
     startDirection: 1,
     y: (x) => 0.58 + 2.18 * Math.exp(-(x * x) / 3.9),
-    dy: (x) => 2.18 * Math.exp(-(x * x) / 3.9) * (-2 * x / 3.9)
-  }
+    dy: (x) => 2.18 * Math.exp(-(x * x) / 3.9) * ((-2 * x) / 3.9),
+    d2y: (x) => {
+      const ex = 2.18 * Math.exp(-(x * x) / 3.9);
+      return ex * ((4 * x * x) / (3.9 * 3.9) - 2 / 3.9);
+    },
+  },
 };
 
-const PRESET_ORDER: TrackPresetId[] = ['ramp', 'valley', 'hill'];
+const PRESET_ORDER: TrackPresetId[] = ['valley', 'hill', 'ramp'];
 
 const DEFAULT_PARAMS: Params = {
   mass: 2.0,
-  initialSpeed: 4.2,
+  initialSpeed: 3.6,
   preset: 'hill',
+  startX: -5.25,
   frictionEnabled: false,
   muK: 0.08,
   showEnergyBars: true,
-  showWorkGraph: true
+  showComponents: false,
 };
+
+function clamp(value: number, min: number, max: number) {
+  if (!Number.isFinite(value)) return min;
+  return Math.min(max, Math.max(min, value));
+}
+
+function sanitizeParams(raw: Partial<Params>): Params {
+  const presetId: TrackPresetId =
+    raw.preset === 'ramp' || raw.preset === 'valley' || raw.preset === 'hill'
+      ? raw.preset
+      : DEFAULT_PARAMS.preset;
+  const preset = TRACK_PRESETS[presetId];
+  const startX = Number.isFinite(raw.startX)
+    ? clamp(raw.startX as number, preset.xMin + 0.3, preset.xMax - 0.3)
+    : preset.defaultStartX;
+  return {
+    mass: clamp(Number.isFinite(raw.mass) ? (raw.mass as number) : DEFAULT_PARAMS.mass, 0.5, 8),
+    initialSpeed: clamp(
+      Number.isFinite(raw.initialSpeed) ? (raw.initialSpeed as number) : DEFAULT_PARAMS.initialSpeed,
+      0,
+      9
+    ),
+    preset: presetId,
+    startX,
+    frictionEnabled: Boolean(raw.frictionEnabled),
+    muK: clamp(Number.isFinite(raw.muK) ? (raw.muK as number) : DEFAULT_PARAMS.muK, 0, 0.35),
+    showEnergyBars: raw.showEnergyBars ?? true,
+    showComponents: Boolean(raw.showComponents),
+  };
+}
+
+/** Specific normal force N/m = g cos(θ) + v^2 κ along a constrained track rail y(x). */
+function specificNormalLoad(preset: TrackPreset, x: number, speedSq: number): number {
+  const slope = preset.dy(x);
+  const sec = Math.sqrt(1 + slope * slope);
+  const cosTheta = 1 / sec;
+  const kappa = preset.d2y(x) / (sec * sec * sec);
+  return g * cosTheta + speedSq * kappa;
+}
 
 export default function WorkEnergyTrack() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const trackGeomRef = useRef({
+    boxX: 48,
+    boxW: 360,
+    xMin: -6,
+    xMax: 6,
+    cartPx: 120,
+    cartPy: 220,
+  });
+  const draggingCartRef = useRef(false);
   const stageGen = useCanvasStage(canvasRef);
 
   const [fontsReady, setFontsReady] = useState(false);
+  const [themeRevision, setThemeRevision] = useState(0);
+
   useEffect(() => {
     if (typeof document !== 'undefined' && 'fonts' in document) {
       document.fonts.ready.then(() => setFontsReady(true));
     }
+    if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
+      const obs = new MutationObserver(() => setThemeRevision((r) => r + 1));
+      obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+      return () => obs.disconnect();
+    }
   }, []);
 
   const [searchParams] = useSearchParams();
-  const [params, setParams] = useState<Params>(() => parseUrlParams(searchParams, DEFAULT_PARAMS));
+  const [params, setParams] = useState<Params>(() =>
+    sanitizeParams(parseUrlParams(searchParams, DEFAULT_PARAMS))
+  );
 
   useEffect(() => {
-    setParams((prev) => parseUrlParams(searchParams, prev));
+    const parsed = parseUrlParams(searchParams, params);
+    // If URL specifies preset without startX, snap startX to that preset's default
+    const nextPreset =
+      parsed.preset === 'ramp' || parsed.preset === 'valley' || parsed.preset === 'hill'
+        ? parsed.preset
+        : params.preset;
+    const hasStartParam = searchParams.has('startX');
+    const next = sanitizeParams({
+      ...parsed,
+      preset: nextPreset,
+      startX: hasStartParam ? parsed.startX : TRACK_PRESETS[nextPreset].defaultStartX,
+    });
+    setParams(next);
+    setState(createInitialState(next));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
 
+  const [playbackRate, setPlaybackRate] = useState<number>(0.5);
+  const [showValues, setShowValues] = useState<boolean>(false);
+  const [hoverCart, setHoverCart] = useState<boolean>(false);
   const [state, setState] = useState<SimState>(() => createInitialState(params));
 
   const preset = TRACK_PRESETS[params.preset];
-
   const metrics = useMemo(() => computeMetrics(params, state), [params, state]);
   const turningPoints = useMemo(
     () => findTurningPoints(preset, state.energyPerMass),
     [preset, state.energyPerMass]
   );
 
-  const physicsStep = useCallback((dt: number) => {
-    setState((prev) => advanceState(prev, dt, params));
-  }, [params]);
+  const physicsStep = useCallback(
+    (dt: number) => {
+      const effDt = dt * playbackRate;
+      if (effDt <= 0) return;
+      setState((prev) => advanceState(prev, effDt, params));
+    },
+    [params, playbackRate]
+  );
 
   const resetToInitial = useCallback(() => {
     setState(createInitialState(params));
   }, [params]);
 
-  const { isRunning, toggle, reset, stepForward, start } = usePhysicsEngine({
+  const { isRunning, toggle, pause, reset, start } = usePhysicsEngine({
     onStep: physicsStep,
     onReset: resetToInitial,
     maxDt: 0.035,
     fixedDt: 0.008,
   });
 
+  const handleStep = () => {
+    if (isRunning) pause();
+    setState((prev) => advanceState(prev, 0.05, params));
+  };
+
   const handleApplyChallenge = useCallback((setup: Record<string, unknown>) => {
     setParams((prev) => {
-      const next = {
+      const nextPreset =
+        typeof setup.preset === 'string' && setup.preset in TRACK_PRESETS
+          ? (setup.preset as TrackPresetId)
+          : prev.preset;
+      const next = sanitizeParams({
         ...prev,
         ...(setup as Partial<Params>),
-      };
+        preset: nextPreset,
+        startX:
+          typeof setup.startX === 'number'
+            ? setup.startX
+            : TRACK_PRESETS[nextPreset].defaultStartX,
+      });
       setState(createInitialState(next));
       return next;
     });
@@ -164,72 +276,139 @@ export default function WorkEnergyTrack() {
   );
 
   const handleNumberChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = parseFloat(e.target.value);
+    const value = Number.parseFloat(e.target.value);
     if (!Number.isFinite(value)) return;
-
     const name = e.target.name;
     if (name === 'mass') {
-      setParams((prev) => ({ ...prev, mass: clamp(value, 0.5, 8) }));
+      setParams((prev) => sanitizeParams({ ...prev, mass: value }));
       return;
     }
     if (name === 'initialSpeed') {
-      const nextParams = { ...params, initialSpeed: clamp(value, 0, 9) };
-      setParams(nextParams);
-      setState(createInitialState(nextParams));
+      const next = sanitizeParams({ ...params, initialSpeed: value });
+      setParams(next);
+      setState(createInitialState(next));
+      return;
+    }
+    if (name === 'startX') {
+      if (isRunning) pause();
+      const next = sanitizeParams({ ...params, startX: value });
+      setParams(next);
+      setState(createInitialState(next));
       return;
     }
     if (name === 'muK') {
-      setParams((prev) => ({ ...prev, muK: clamp(value, 0, 0.35) }));
+      setParams((prev) => sanitizeParams({ ...prev, muK: value }));
     }
   };
 
   const handlePresetChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const nextPreset = e.target.value as TrackPresetId;
     if (TRACK_PRESETS[nextPreset]) {
-      const nextParams = { ...params, preset: nextPreset };
-      setParams(nextParams);
-      setState(createInitialState(nextParams));
+      if (isRunning) pause();
+      const next = sanitizeParams({
+        ...params,
+        preset: nextPreset,
+        startX: TRACK_PRESETS[nextPreset].defaultStartX,
+      });
+      setParams(next);
+      setState(createInitialState(next));
     }
   };
 
-  const handleToggleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const name = e.target.name;
-    const checked = e.target.checked;
+  // ── Direct Pointer Dragging of Cart Along Track ───────────────────────────
+  const updateStartFromPx = (px: number) => {
+    const { boxX, boxW, xMin, xMax } = trackGeomRef.current;
+    const rawX = xMin + ((px - boxX) / Math.max(20, boxW)) * (xMax - xMin);
+    const snapped = Math.round(clamp(rawX, xMin + 0.3, xMax - 0.3) * 20) / 20;
+    const dir: 1 | -1 = snapped <= 0 ? 1 : -1;
     setParams((prev) => {
-      if (name === 'frictionEnabled') return { ...prev, frictionEnabled: checked };
-      if (name === 'showEnergyBars') return { ...prev, showEnergyBars: checked };
-      if (name === 'showWorkGraph') return { ...prev, showWorkGraph: checked };
-      return prev;
+      const next = { ...prev, startX: snapped };
+      const energyPerMass = 0.5 * next.initialSpeed * next.initialSpeed + g * TRACK_PRESETS[next.preset].y(snapped);
+      setState({
+        x: snapped,
+        direction: next.preset === 'ramp' ? 1 : dir,
+        energyPerMass,
+        dissipatedPerMass: 0,
+        elapsed: 0,
+      });
+      return next;
     });
   };
 
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    const { cartPx, cartPy, boxX, boxW } = trackGeomRef.current;
+    if (Math.hypot(px - cartPx, py - cartPy) < 40 || (px >= boxX && px <= boxX + boxW && py < 390)) {
+      if (isRunning) pause();
+      draggingCartRef.current = true;
+      updateStartFromPx(px);
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    if (draggingCartRef.current) {
+      updateStartFromPx(px);
+    } else {
+      const { cartPx, cartPy } = trackGeomRef.current;
+      setHoverCart(Math.hypot(px - cartPx, py - cartPy) < 36);
+    }
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (draggingCartRef.current) {
+      draggingCartRef.current = false;
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    }
+  };
+
+  // ── Side-by-Side Render: Track + Cart FBD (Left) & Sticky Energy Ledger (Right)
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    const { ctx, w: width, h: height, s } = fitStage(canvas, 440);
+    if (width < 20 || height < 20) return;
 
-    const { ctx, w: width, h: height, s } = fitStage(canvas, 590);
+    const theme = getCanvasTheme();
 
     drawCoordinateGrid(ctx, width, height, {
-      backgroundColor: '#fcfdfd',
-      gridColor: '#e2e8f0',
-      subdivisionColor: '#f8fafc'
+      backgroundColor: theme.paper,
+      gridColor: theme.gridMajor,
+      subdivisionColor: theme.gridMinor,
     });
 
     const showBars = params.showEnergyBars;
-    const showGraph = params.showWorkGraph;
-    const hasBottomCharts = showBars || showGraph;
-    const topHeight = hasBottomCharts ? Math.round(height * 0.58) : height - 20;
-    const trackBox = { x: 54, y: 22, w: width - 84, h: topHeight - 58 };
-    const profile = sampleTrack(preset, 220);
-    const yMinRaw = Math.min(...profile.map((point) => point.y));
-    const yMaxRaw = Math.max(...profile.map((point) => point.y), state.energyPerMass / g);
-    const yPad = Math.max(0.18, (yMaxRaw - yMinRaw) * 0.16);
+    const sideBySide = showBars && width >= 520;
+    const ledgerW = sideBySide ? Math.round(clamp(width * 0.33, 196, 236)) : 0;
+    const trackPaneW = sideBySide ? width - ledgerW - 10 : width;
+    const trackPaneH = !showBars || sideBySide ? height : Math.round(height * 0.62);
+
+    const trackBox = {
+      x: 44,
+      y: 26,
+      w: Math.max(80, trackPaneW - 64),
+      h: Math.max(80, trackPaneH - 76),
+    };
+
+    const profile = sampleTrack(preset, 200);
+    const yMinRaw = Math.min(...profile.map((pt) => pt.y));
+    const yMaxRaw = Math.max(...profile.map((pt) => pt.y), state.energyPerMass / g);
+    const yPad = Math.max(0.22, (yMaxRaw - yMinRaw) * 0.18);
     const yMin = Math.max(0, yMinRaw - yPad);
     const yMax = yMaxRaw + yPad;
-    const mapX = (x: number) => trackBox.x + ((x - preset.xMin) / (preset.xMax - preset.xMin)) * trackBox.w;
-    const mapY = (y: number) => trackBox.y + ((yMax - y) / Math.max(0.1, yMax - yMin)) * trackBox.h;
+    const mapX = (x: number) =>
+      trackBox.x + ((x - preset.xMin) / (preset.xMax - preset.xMin)) * trackBox.w;
+    const mapY = (y: number) =>
+      trackBox.y + ((yMax - y) / Math.max(0.1, yMax - yMin)) * trackBox.h;
 
-    drawTrackScene(ctx, {
+    const cartPos = drawTrackScene(ctx, {
       preset,
       profile,
       state,
@@ -239,150 +418,305 @@ export default function WorkEnergyTrack() {
       mapX,
       mapY,
       trackBox,
-      width,
-      s
+      paneW: trackPaneW,
+      paneH: trackPaneH,
+      theme,
+      s,
     });
 
-    const chartTop = topHeight + 14;
-    const chartHeight = height - chartTop - 20;
+    trackGeomRef.current = {
+      boxX: trackBox.x,
+      boxW: trackBox.w,
+      xMin: preset.xMin,
+      xMax: preset.xMax,
+      cartPx: cartPos.cartCx,
+      cartPy: cartPos.cartCy,
+    };
 
-    if (showBars && showGraph) {
-      const panelW = (width - 42) / 2;
-      drawEnergyBars(ctx, { x: 16, y: chartTop, w: panelW, h: chartHeight }, metrics);
-      drawWorkGraph(ctx, {
-        rect: { x: 26 + panelW, y: chartTop, w: panelW, h: chartHeight },
-        preset,
-        params,
-        state,
-        metrics
-      });
-    } else if (showBars) {
-      drawEnergyBars(ctx, { x: 16, y: chartTop, w: width - 32, h: chartHeight }, metrics);
-    } else if (showGraph) {
-      drawWorkGraph(ctx, {
-        rect: { x: 16, y: chartTop, w: width - 32, h: chartHeight },
-        preset,
-        params,
-        state,
-        metrics
-      });
+    if (showBars) {
+      const barRect = sideBySide
+        ? { x: trackPaneW + 2, y: 14, w: ledgerW - 14, h: height - 28 }
+        : { x: 16, y: trackPaneH + 8, w: width - 32, h: height - trackPaneH - 18 };
+      drawEnergyBars(ctx, barRect, metrics, theme, s);
     }
-  }, [params, preset, state, metrics, turningPoints, fontsReady, stageGen]);
+  }, [params, preset, state, metrics, turningPoints, fontsReady, stageGen, themeRevision]);
+
+  const nearTurningPoint =
+    state.elapsed > 0.08 &&
+    metrics.speed < 0.28 &&
+    Math.abs(preset.dy(state.x)) > 0.04 &&
+    state.x > preset.xMin + 0.15 &&
+    state.x < preset.xMax - 0.15;
 
   return (
     <SimulationLayout
       title="Work and Mechanical Energy on a Track"
-      description="Energy Methods - Work, kinetic energy, potential energy, and losses."
+      description="Drag the cart along the track to set release height $y_0$, watching $K$ and $U_g$ trade against total mechanical energy $E_{\text{mech}}$."
       slug="work-energy-track"
       shareParams={params as unknown as Record<string, unknown>}
       challengeContent={challengeContent}
-
       actionsContent={
         <>
-          <button onClick={toggle}>{isRunning ? 'Pause' : 'Play'}</button>
-          <button className="secondary" onClick={() => stepForward(0.035)} title="Advance 1 frame (+0.035s)">Step</button>
-          <button className="secondary" onClick={reset}>Reset</button>
+          <div className="sim-speed-seg" role="group" aria-label="Playback speed">
+            {SPEED_OPTIONS.map((rate) => (
+              <button
+                key={rate}
+                type="button"
+                className={playbackRate === rate ? 'is-active' : undefined}
+                aria-pressed={playbackRate === rate}
+                onClick={() => setPlaybackRate(rate)}
+                title={`Playback rate ${rate}x`}
+              >
+                {rate}×
+              </button>
+            ))}
+          </div>
+          <button type="button" onClick={toggle}>
+            {isRunning ? 'Pause' : 'Play'}
+          </button>
+          <button type="button" className="secondary" onClick={handleStep} title="Advance by +0.05 s">
+            Step
+          </button>
+          <button type="button" className="secondary" onClick={reset}>
+            Reset
+          </button>
         </>
       }
-
       running={isRunning}
-
       canvasContent={
         <>
-          <div style={{ padding: '10px 16px', borderBottom: '1px solid var(--border-color)', display: 'flex', gap: '12px', fontSize: '13px', background: '#f8fafc', flexWrap: 'wrap', alignItems: 'center' }}>
-            <span style={{ color: 'var(--color-vel)', fontWeight: 600 }}>{'-> '}<InlineMath math="\vec{v}" /></span>
-            <span style={{ color: 'var(--color-gravity)', fontWeight: 600 }}>{'-> '}<InlineMath math="\vec{F}_g" /></span>
-            <span style={{ color: 'var(--color-normal)', fontWeight: 600 }}>{'-> '}<InlineMath math="\vec{F}_N" /></span>
-            <span style={{ color: 'var(--color-friction)', fontWeight: 600 }}>{'-> '}<InlineMath math="\vec{f}_k" /></span>
-            <span style={{ color: '#334155', fontWeight: 600 }}>-- <InlineMath math="E/(mg)" /> height line</span>
-            <span style={{
-              marginLeft: 'auto',
-              fontWeight: 700,
-              fontSize: '12px',
-              padding: '3px 12px',
-              borderRadius: 99,
-              background: params.frictionEnabled ? '#fee2e2' : '#dcfce7',
-              color: params.frictionEnabled ? '#991b1b' : '#166534'
-            }}>
-              {params.frictionEnabled ? 'FRICTION ON' : 'CONSERVATIVE'}
+          <div className="sim-canvas-legend">
+            <span className="sim-legend-item" style={{ color: 'var(--color-vel)' }}>
+              <span className="sim-legend-swatch" aria-hidden="true" />
+              <InlineMath math="\vec{v},\,K" />
             </span>
-            <button
-              type="button"
-              className="secondary"
-              style={{ padding: '2px 10px', fontSize: '12px', height: 'auto', lineHeight: '1.4' }}
-              onClick={() => setParams(p => {
-                const hasAny = p.showEnergyBars || p.showWorkGraph;
-                return {
-                  ...p,
-                  showEnergyBars: !hasAny,
-                  showWorkGraph: !hasAny,
-                };
-              })}
+            <span className="sim-legend-item" style={{ color: 'var(--color-gravity)' }}>
+              <span className="sim-legend-swatch" aria-hidden="true" />
+              <InlineMath math="\vec{F}_g,\,U_g" />
+            </span>
+            <span className="sim-legend-item" style={{ color: 'var(--color-normal)' }}>
+              <span className="sim-legend-swatch" aria-hidden="true" />
+              <InlineMath math="\vec{F}_N" />
+            </span>
+            {params.frictionEnabled && (
+              <span className="sim-legend-item" style={{ color: 'var(--color-friction)' }}>
+                <span className="sim-legend-swatch" aria-hidden="true" />
+                <InlineMath math="\vec{f}_k,\,E_{\text{diss}}" />
+              </span>
+            )}
+            <span
+              className={`sim-regime-badge ${
+                nearTurningPoint
+                  ? 'is-kinetic'
+                  : params.frictionEnabled
+                    ? 'is-kinetic'
+                    : 'is-static'
+              }`}
             >
-              {(params.showEnergyBars || params.showWorkGraph) ? '▲ Collapse Graphs' : '▼ Expand Graphs'}
-            </button>
+              {nearTurningPoint
+                ? 'Turning point (K ≈ 0)'
+                : params.frictionEnabled
+                  ? 'Friction active'
+                  : 'Conservative'}
+            </span>
           </div>
-          <div className="sim-stage" style={{ ['--sim-stage-h' as string]: '590px' }}>
-            <canvas ref={canvasRef} style={{ display: 'block', width: '100%', height: '100%' }} />
+
+          <div className="sim-stage" style={{ ['--sim-stage-h' as string]: '440px' }}>
+            <canvas
+              ref={canvasRef}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerUp}
+              style={{
+                display: 'block',
+                width: '100%',
+                height: '100%',
+                cursor: draggingCartRef.current ? 'grabbing' : hoverCart ? 'grab' : 'pointer',
+                touchAction: 'none',
+              }}
+            />
           </div>
+
+          {showValues && (
+            <div className="sim-canvas-footer">
+              <span>
+                <InlineMath math="K" /> = <strong>{metrics.kinetic.toFixed(1)} J</strong>,{' '}
+                <InlineMath math="U_g" /> = <strong>{metrics.potential.toFixed(1)} J</strong>,{' '}
+                <InlineMath math="E_{\text{mech}}" /> ={' '}
+                <strong>{metrics.mechanical.toFixed(1)} J</strong>
+                {params.frictionEnabled && (
+                  <>
+                    , <InlineMath math="E_{\text{diss}}" /> ={' '}
+                    <strong>{metrics.dissipated.toFixed(1)} J</strong>
+                  </>
+                )}
+              </span>
+              <span style={{ marginLeft: 'auto' }}>
+                <InlineMath math="v" /> = <strong>{metrics.speed.toFixed(2)} m/s</strong>,{' '}
+                <InlineMath math="y" /> = <strong>{metrics.height.toFixed(2)} m</strong>,{' '}
+                <InlineMath math="W_g" /> = <strong>{metrics.workGravity.toFixed(1)} J</strong>
+                {params.frictionEnabled && (
+                  <>
+                    , <InlineMath math="W_f" /> ={' '}
+                    <strong>{metrics.workFriction.toFixed(1)} J</strong>
+                  </>
+                )}
+              </span>
+            </div>
+          )}
         </>
       }
-
       theoryContent={
-        <div style={{ padding: '16px', fontSize: '15px', lineHeight: '1.6' }}>
+        <div style={{ padding: '12px 4px 4px', fontSize: '15px', lineHeight: '1.6' }}>
           <p>
-            The cart is constrained to a fixed track profile <InlineMath math="y(x)" />. Kinetic and gravitational potential energy are computed from the cart speed and height:
+            Along a constrained profile <InlineMath math="y(x)" />, kinetic and gravitational
+            potential energy sum to mechanical energy:
           </p>
-          <BlockMath math="K = \frac{1}{2}mv^2 \qquad U_g = mgy(x)" />
+          <BlockMath math="K = \frac{1}{2}mv^2, \qquad U_g = mgy(x), \qquad E_{\text{mech}} = K + U_g" />
           <p>
-            The work-energy theorem connects the net work along the track to the change in kinetic energy:
+            The track normal load combines slope angle <InlineMath math="\theta" /> and path
+            curvature <InlineMath math="\kappa" />:
           </p>
-          <BlockMath math="W_{\text{net}} = \Delta K" />
+          <BlockMath math="F_N = mg\cos\theta + mv^2\kappa" />
           <p>
-            With friction off, only gravity does work, so mechanical energy is conserved:
+            With friction off, <InlineMath math="W_N = 0" /> and{' '}
+            <InlineMath math="E_{\text{mech}}" /> stays constant. With kinetic friction on,{' '}
+            <InlineMath math="f_k = \mu_k |F_N|" /> performs negative work{' '}
+            <InlineMath math="W_f = -\int f_k\,\mathrm{d}s" />, converting mechanical energy into{' '}
+            <InlineMath math="E_{\text{diss}} = -W_f" />.
           </p>
-          <BlockMath math="E_{\text{mech}} = K + U_g = \text{constant}" />
-          <p>
-            With kinetic friction on, nonconservative work removes mechanical energy and appears as dissipated energy:
-          </p>
-          <BlockMath math="W_f \approx -\mu_k mg\int ds \qquad E_{\text{diss}} = -W_f" />
         </div>
       }
-
       controlsContent={
         <>
-          <ControlRow label={<><InlineMath math="m" /> (kg)</>} name="mass" min="0.5" max="8" step="0.1" value={params.mass} onChange={handleNumberChange} onReset={() => setParams(p => ({ ...p, mass: DEFAULT_PARAMS.mass }))} />
-          <ControlRow label={<><InlineMath math="v_0" /> (m/s)</>} name="initialSpeed" min="0" max="9" step="0.1" value={params.initialSpeed} onChange={handleNumberChange} onReset={() => setParams(p => ({ ...p, initialSpeed: DEFAULT_PARAMS.initialSpeed }))} />
-          <SelectRow label="Track preset" value={params.preset} onChange={handlePresetChange} />
-          <ToggleRow label={<>Kinetic friction</>} name="frictionEnabled" checked={params.frictionEnabled} onChange={handleToggleChange} />
-          <ControlRow label={<><InlineMath math="\mu_k" /></>} name="muK" min="0" max="0.35" step="0.01" value={params.muK} onChange={handleNumberChange} disabled={!params.frictionEnabled} onReset={() => setParams(p => ({ ...p, muK: DEFAULT_PARAMS.muK }))} />
-          <ToggleRow label={<>Energy bars</>} name="showEnergyBars" checked={params.showEnergyBars} onChange={handleToggleChange} />
-          <ToggleRow label={<>Force/work graph</>} name="showWorkGraph" checked={params.showWorkGraph} onChange={handleToggleChange} />
-        </>
-      }
+          <div className="sim-select-group">
+            <label htmlFor="we-preset">Track profile</label>
+            <select id="we-preset" value={params.preset} onChange={handlePresetChange}>
+              {PRESET_ORDER.map((presetId) => (
+                <option key={presetId} value={presetId}>
+                  {TRACK_PRESETS[presetId].label}
+                </option>
+              ))}
+            </select>
+          </div>
 
-      metricsContent={
-        <>
-          <MetricRow label={<><InlineMath math="K" /> kinetic</>} value={`${metrics.kinetic.toFixed(2)} J`} color="var(--color-vel)" />
-          <MetricRow label={<><InlineMath math="U_g" /> potential</>} value={`${metrics.potential.toFixed(2)} J`} color="var(--color-gravity)" />
-          <MetricRow label={<><InlineMath math="E_{\text{mech}}" /> total</>} value={`${metrics.mechanical.toFixed(2)} J`} color="#1d4ed8" />
-          <MetricRow label={<><InlineMath math="W_g" /> gravity work</>} value={`${metrics.workGravity.toFixed(2)} J`} color="#6b21a8" />
-          <MetricRow label={<><InlineMath math="W_f" /> friction work</>} value={`${metrics.workFriction.toFixed(2)} J`} color="var(--color-friction)" />
-          <MetricRow label={<><InlineMath math="v" /> speed</>} value={`${metrics.speed.toFixed(2)} m/s`} color="var(--color-vel)" />
-          <MetricRow label={<><InlineMath math="y" /> height</>} value={`${metrics.height.toFixed(2)} m`} />
-          <MetricRow label="Dissipated energy" value={`${metrics.dissipated.toFixed(2)} J`} color="#b91c1c" />
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span className="text-muted">Energy ledger residual</span>
-            <span style={{
-              fontWeight: 700,
-              fontSize: '13px',
-              padding: '2px 10px',
-              borderRadius: 99,
-              background: metrics.ledgerResidual < 0.03 ? '#dcfce7' : '#fef9c3',
-              color: metrics.ledgerResidual < 0.03 ? '#166534' : '#854d0e'
-            }}>
-              {metrics.ledgerResidual.toFixed(3)} J
-            </span>
+          <ControlRow
+            label={
+              <>
+                Mass <InlineMath math="m" /> (kg)
+              </>
+            }
+            name="mass"
+            min={0.5}
+            max={8}
+            step={0.1}
+            value={params.mass}
+            onChange={handleNumberChange}
+            onReset={() => setParams((p) => sanitizeParams({ ...p, mass: DEFAULT_PARAMS.mass }))}
+          />
+          <ControlRow
+            label={
+              <>
+                Initial <InlineMath math="v_0" /> (m/s)
+              </>
+            }
+            name="initialSpeed"
+            min={0}
+            max={9}
+            step={0.1}
+            value={params.initialSpeed}
+            onChange={handleNumberChange}
+            onReset={() => {
+              const next = sanitizeParams({ ...params, initialSpeed: DEFAULT_PARAMS.initialSpeed });
+              setParams(next);
+              setState(createInitialState(next));
+            }}
+          />
+          <ControlRow
+            label={
+              <>
+                Release <InlineMath math="x_0" /> (m)
+              </>
+            }
+            name="startX"
+            min={preset.xMin + 0.3}
+            max={preset.xMax - 0.3}
+            step={0.05}
+            value={params.startX}
+            onChange={handleNumberChange}
+            onReset={() => {
+              const next = sanitizeParams({ ...params, startX: preset.defaultStartX });
+              setParams(next);
+              setState(createInitialState(next));
+            }}
+          />
+          {params.frictionEnabled && (
+            <ControlRow
+              label={
+                <>
+                  Kinetic <InlineMath math="\mu_k" />
+                </>
+              }
+              name="muK"
+              min={0}
+              max={0.35}
+              step={0.01}
+              value={params.muK}
+              onChange={handleNumberChange}
+              onReset={() => setParams((p) => sanitizeParams({ ...p, muK: DEFAULT_PARAMS.muK }))}
+            />
+          )}
+
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              marginTop: '6px',
+              paddingTop: '6px',
+              borderTop: '1px solid var(--border-color)',
+            }}
+          >
+            <label className="sim-toggle-row">
+              <input
+                type="checkbox"
+                checked={params.frictionEnabled}
+                onChange={(e) =>
+                  setParams((p) => ({ ...p, frictionEnabled: e.target.checked }))
+                }
+              />
+              <span>Kinetic friction</span>
+            </label>
+            <label className="sim-toggle-row">
+              <input
+                type="checkbox"
+                checked={params.showComponents}
+                onChange={(e) =>
+                  setParams((p) => ({ ...p, showComponents: e.target.checked }))
+                }
+              />
+              <span>
+                Components (<InlineMath math="\vec{F}_{g,\parallel}, \vec{F}_{g,\perp}" />)
+              </span>
+            </label>
+            <label className="sim-toggle-row">
+              <input
+                type="checkbox"
+                checked={params.showEnergyBars}
+                onChange={(e) =>
+                  setParams((p) => ({ ...p, showEnergyBars: e.target.checked }))
+                }
+              />
+              <span>Energy bars</span>
+            </label>
+            <label className="sim-toggle-row">
+              <input
+                type="checkbox"
+                checked={showValues}
+                onChange={(e) => setShowValues(e.target.checked)}
+              />
+              <span>Show values</span>
+            </label>
           </div>
         </>
       }
@@ -392,13 +726,15 @@ export default function WorkEnergyTrack() {
 
 function createInitialState(params: Params): SimState {
   const preset = TRACK_PRESETS[params.preset];
-  const energyPerMass = 0.5 * params.initialSpeed * params.initialSpeed + g * preset.y(preset.startX);
+  const x0 = clamp(params.startX, preset.xMin + 0.3, preset.xMax - 0.3);
+  const energyPerMass = 0.5 * params.initialSpeed * params.initialSpeed + g * preset.y(x0);
+  const dir: 1 | -1 = preset.id === 'ramp' ? 1 : x0 <= 0 ? 1 : -1;
   return {
-    x: preset.startX,
-    direction: preset.startDirection,
+    x: x0,
+    direction: dir,
     energyPerMass,
     dissipatedPerMass: 0,
-    elapsed: 0
+    elapsed: 0,
   };
 }
 
@@ -406,8 +742,7 @@ function advanceState(prev: SimState, dt: number, params: Params): SimState {
   if (!Number.isFinite(dt) || dt <= 0) return prev;
 
   const preset = TRACK_PRESETS[params.preset];
-  const lossPerMeter = params.frictionEnabled ? params.muK * g : 0;
-  const steps = Math.max(1, Math.ceil(dt / 0.008));
+  const steps = Math.max(1, Math.ceil(dt / 0.006));
   const subDt = dt / steps;
 
   let x = clamp(prev.x, preset.xMin, preset.xMax);
@@ -417,9 +752,18 @@ function advanceState(prev: SimState, dt: number, params: Params): SimState {
 
   for (let i = 0; i < steps; i += 1) {
     const kineticPerMass = Math.max(0, energyPerMass - potentialPerMass(preset, x));
-    const speed = Math.sqrt(2 * kineticPerMass);
+    const speedSq = 2 * kineticPerMass;
+    const speed = Math.sqrt(speedSq);
+
+    const lossRateAt = (pos: number, vSq: number) =>
+      params.frictionEnabled ? params.muK * Math.abs(specificNormalLoad(preset, pos, vSq)) : 0;
 
     if (speed < 0.012) {
+      // Static/low-speed hold if slope is gentler than kinetic friction angle on the rail
+      const slope = Math.abs(preset.dy(x));
+      if (params.frictionEnabled && slope <= params.muK * 1.02) {
+        break;
+      }
       const downhill = downhillDirection(preset, x, direction);
       const nudged = nudgeWithinEnergySurface(preset, x, downhill, energyPerMass);
       if (Math.abs(nudged - x) < 1e-6) break;
@@ -430,16 +774,18 @@ function advanceState(prev: SimState, dt: number, params: Params): SimState {
 
     const slope = preset.dy(x);
     const dsDx = Math.sqrt(1 + slope * slope);
-    const proposedX = x + direction * speed * subDt / dsDx;
+    const proposedX = x + (direction * speed * subDt) / dsDx;
     const targetX = clamp(proposedX, preset.xMin, preset.xMax);
     const boundaryHit = targetX !== proposedX;
-    const ds = arcLength(preset, x, targetX, 8);
+    const ds = arcLength(preset, x, targetX, 6);
+    const midX = 0.5 * (x + targetX);
+    const lossPerMeter = lossRateAt(midX, speedSq);
     const targetEnergy = energyPerMass - lossPerMeter * ds;
     const targetKineticPerMass = targetEnergy - potentialPerMass(preset, targetX);
 
     if (targetKineticPerMass < -1e-5) {
       const turnX = findReachableLimit(preset, x, targetX, energyPerMass, lossPerMeter);
-      const traveled = arcLength(preset, x, turnX, 8);
+      const traveled = arcLength(preset, x, turnX, 6);
       const loss = lossPerMeter * traveled;
       energyPerMass = Math.max(potentialPerMass(preset, turnX), energyPerMass - loss);
       dissipatedPerMass += loss;
@@ -462,28 +808,35 @@ function advanceState(prev: SimState, dt: number, params: Params): SimState {
     direction,
     energyPerMass,
     dissipatedPerMass,
-    elapsed: prev.elapsed + dt
+    elapsed: prev.elapsed + dt,
   };
 }
 
 function computeMetrics(params: Params, state: SimState): Metrics {
   const preset = TRACK_PRESETS[params.preset];
   const height = preset.y(state.x);
-  const initialHeight = preset.y(preset.startX);
+  const initialHeight = preset.y(params.startX);
   const kineticPerMass = Math.max(0, state.energyPerMass - g * height);
-  const speed = Math.sqrt(2 * kineticPerMass);
+  const speedSq = 2 * kineticPerMass;
+  const speed = Math.sqrt(speedSq);
+  const specN = specificNormalLoad(preset, state.x, speedSq);
+  const normalForce = params.mass * specN;
+  const frictionForce = params.frictionEnabled && speed > 0.03 ? params.muK * Math.abs(normalForce) : 0;
+
   const kinetic = params.mass * kineticPerMass;
   const potential = params.mass * g * height;
   const mechanical = kinetic + potential;
-  const initialMechanical = params.mass * (0.5 * params.initialSpeed * params.initialSpeed + g * initialHeight);
+  const initialMechanical =
+    params.mass * (0.5 * params.initialSpeed * params.initialSpeed + g * initialHeight);
   const workGravity = params.mass * g * (initialHeight - height);
-  const workFriction = -params.mass * state.dissipatedPerMass;
   const dissipated = params.mass * state.dissipatedPerMass;
-  const ledgerResidual = Math.abs(mechanical + dissipated - initialMechanical);
+  const workFriction = -dissipated;
 
   return {
     height,
     speed,
+    normalForce,
+    frictionForce,
     kinetic,
     potential,
     mechanical,
@@ -491,7 +844,6 @@ function computeMetrics(params: Params, state: SimState): Metrics {
     workGravity,
     workFriction,
     dissipated,
-    ledgerResidual
   };
 }
 
@@ -507,109 +859,157 @@ function drawTrackScene(
     mapX: (x: number) => number;
     mapY: (y: number) => number;
     trackBox: { x: number; y: number; w: number; h: number };
-    width: number;
+    paneW: number;
+    paneH: number;
+    theme: CanvasTheme;
     s: number;
   }
-) {
-  const { preset, profile, state, params, metrics, turningPoints, mapX, mapY, trackBox, width, s } = opts;
-  const axisY = trackBox.y + trackBox.h + 18;
+): { cartCx: number; cartCy: number } {
+  const { preset, profile, state, params, metrics, turningPoints, mapX, mapY, trackBox, paneW, paneH, theme, s } =
+    opts;
+  const scene = createSceneLayout(paneW, paneH, Math.round(10 * s));
+  const axisY = trackBox.y + trackBox.h + 16;
 
   ctx.save();
-  ctx.strokeStyle = '#cbd5e1';
-  ctx.lineWidth = 1.5;
+  // Horizontal position ruler x (m)
+  ctx.strokeStyle = theme.axis;
+  ctx.lineWidth = 1.4;
   ctx.beginPath();
   ctx.moveTo(trackBox.x, axisY);
   ctx.lineTo(trackBox.x + trackBox.w, axisY);
   ctx.stroke();
 
-  drawMixedText(ctx, trackBox.x + trackBox.w / 2, axisY + 20,
-    [{ text: 'Position ' }, { text: 'x', italic: true }, { text: ' (m)' }],
-    { fontSize: 13, color: '#475569', align: 'center', halo: true });
-
   for (let tick = Math.ceil(preset.xMin / 2) * 2; tick <= preset.xMax; tick += 2) {
     const px = mapX(tick);
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(px, axisY - 4);
     ctx.lineTo(px, axisY + 4);
     ctx.stroke();
-    drawMixedText(ctx, px, axisY + 10, [{ text: tick.toFixed(0) }], {
-      fontSize: 13,
-      color: '#475569',
+    drawMixedText(ctx, px, axisY + 8, [{ text: tick.toFixed(0) }], {
+      fontSize: 12,
+      color: theme.inkMuted,
       align: 'center',
       baseline: 'top',
-      halo: true
+      halo: theme.halo,
+      adaptDark: true,
     });
   }
+  drawMixedText(
+    ctx,
+    trackBox.x + trackBox.w / 2,
+    axisY + 25,
+    [{ text: 'Position ', sans: true }, { text: 'x', italic: true }, { text: ' (m)', sans: true }],
+    {
+      fontSize: 12.5,
+      color: theme.inkMuted,
+      align: 'center',
+      baseline: 'top',
+      halo: theme.halo,
+      adaptDark: true,
+    }
+  );
+  scene.addBox(trackBox.x, axisY - 6, trackBox.w, 40, 2);
 
+  // Dashed mechanical-energy ceiling line y_max = E_mech / (mg)
   const energyHeight = state.energyPerMass / g;
   const energyY = mapY(energyHeight);
-  if (energyY > trackBox.y - 8 && energyY < axisY) {
-    ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 1.2;
+  if (energyY > trackBox.y - 8 && energyY < axisY - 8) {
+    ctx.strokeStyle = theme.isDark ? '#93c5fd' : '#1d4ed8';
+    ctx.lineWidth = 1.3;
     ctx.setLineDash([6, 5]);
     ctx.beginPath();
     ctx.moveTo(trackBox.x, energyY);
     ctx.lineTo(trackBox.x + trackBox.w, energyY);
     ctx.stroke();
     ctx.setLineDash([]);
-    drawMixedText(ctx, Math.min(width - 12, trackBox.x + trackBox.w - 4), energyY - 8,
-      [{ text: 'E', italic: true }, { text: '/(mg)' }],
-      { fontSize: 13, color: '#334155', align: 'right', baseline: 'bottom', halo: true });
+    drawMixedText(
+      ctx,
+      trackBox.x + trackBox.w - 4,
+      energyY - 6,
+      [
+        { text: 'E', italic: true },
+        { text: 'mech', subscript: true },
+        { text: ' / (' },
+        { text: 'mg', italic: true },
+        { text: ')' },
+      ],
+      {
+        fontSize: 12.5,
+        color: theme.isDark ? '#93c5fd' : '#1d4ed8',
+        align: 'right',
+        baseline: 'bottom',
+        halo: theme.halo,
+        adaptDark: true,
+      }
+    );
+    scene.addBox(trackBox.x + trackBox.w - 95, energyY - 22, 95, 20, 2);
   }
 
+  // Track rail curve
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = '#94a3b8';
+  ctx.strokeStyle = theme.isDark ? '#334155' : '#cbd5e1';
   ctx.lineWidth = 8 * s;
   ctx.beginPath();
-  profile.forEach((point, i) => {
-    const px = mapX(point.x);
-    const py = mapY(point.y);
+  profile.forEach((pt, i) => {
+    const px = mapX(pt.x);
+    const py = mapY(pt.y);
     if (i === 0) ctx.moveTo(px, py);
     else ctx.lineTo(px, py);
   });
   ctx.stroke();
 
-  ctx.strokeStyle = '#334155';
-  ctx.lineWidth = 4 * s;
+  ctx.strokeStyle = theme.surfaceStroke;
+  ctx.lineWidth = 3.2 * s;
   ctx.beginPath();
-  profile.forEach((point, i) => {
-    const px = mapX(point.x);
-    const py = mapY(point.y);
+  profile.forEach((pt, i) => {
+    const px = mapX(pt.x);
+    const py = mapY(pt.y);
     if (i === 0) ctx.moveTo(px, py);
     else ctx.lineTo(px, py);
   });
   ctx.stroke();
 
-  drawEndStop(ctx, mapX(preset.xMin), mapY(preset.y(preset.xMin)), -1);
-  drawEndStop(ctx, mapX(preset.xMax), mapY(preset.y(preset.xMax)), 1);
+  drawEndStop(ctx, mapX(preset.xMin), mapY(preset.y(preset.xMin)), -1, theme);
+  drawEndStop(ctx, mapX(preset.xMax), mapY(preset.y(preset.xMax)), 1, theme);
 
+  // Turning point markers where E_mech = U_g (K = 0)
   turningPoints.forEach((turnX) => {
+    if (turnX <= preset.xMin + 0.08 || turnX >= preset.xMax - 0.08) return;
     const px = mapX(turnX);
     const py = mapY(preset.y(turnX));
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 1.2;
-    ctx.setLineDash([3, 5]);
+    ctx.strokeStyle = theme.isDark ? '#fbbf24' : '#b45309';
+    ctx.lineWidth = 1.3;
+    ctx.setLineDash([3, 4]);
     ctx.beginPath();
-    ctx.moveTo(px, py - 52);
-    ctx.lineTo(px, py + 24);
+    ctx.moveTo(px, py - 38 * s);
+    ctx.lineTo(px, py + 16 * s);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle = '#0f172a';
+
+    ctx.fillStyle = theme.isDark ? '#fbbf24' : '#b45309';
     ctx.beginPath();
-    ctx.arc(px, py, 4, 0, Math.PI * 2);
+    ctx.arc(px, py, 4.2 * s, 0, Math.PI * 2);
     ctx.fill();
-    drawMixedText(ctx, px, py - 58, [{ text: 'turn' }], {
-      fontSize: 13,
-      color: '#0f172a',
-      align: 'center',
-      baseline: 'bottom',
-      halo: true
-    });
+
+    drawMixedText(
+      ctx,
+      px,
+      py - 42 * s,
+      [{ text: 'K', italic: true }, { text: ' = 0' }],
+      {
+        fontSize: 12,
+        color: theme.isDark ? '#fbbf24' : '#b45309',
+        align: 'center',
+        baseline: 'bottom',
+        halo: theme.halo,
+        adaptDark: true,
+      }
+    );
+    scene.addBox(px - 22, py - 56 * s, 44, 18, 2);
   });
 
+  // Cart position & orientation
   const x = state.x;
   const y = preset.y(x);
   const slope = preset.dy(x);
@@ -618,290 +1018,398 @@ function drawTrackScene(
   const velocityAngle = state.direction === 1 ? tangentAngle : tangentAngle + Math.PI;
   const normalX = -slope / dsDx;
   const normalY = 1 / dsDx;
-  const screenNormalAngle = Math.atan2(-normalY, normalX);
+  const upwardNormalAngle = Math.atan2(-normalY, normalX);
+
   const trackPx = mapX(x);
   const trackPy = mapY(y);
-  const cartCx = trackPx + normalX * 22 * s;
-  const cartCy = trackPy - normalY * 22 * s;
-  const lw = 4.5 * s;
-  const fs = Math.round(18 * s);
+  const cartCx = trackPx + normalX * 18 * s;
+  const cartCy = trackPy - normalY * 18 * s;
 
   ctx.save();
   ctx.translate(cartCx, cartCy);
   ctx.rotate(tangentAngle);
-  ctx.fillStyle = 'rgba(15,23,42,0.08)';
-  ctx.fillRect(-31 * s, -15 * s, 64 * s, 34 * s);
-  ctx.fillStyle = '#f8fafc';
-  ctx.fillRect(-32 * s, -18 * s, 64 * s, 34 * s);
-  ctx.strokeStyle = '#334155';
-  ctx.lineWidth = 2.2 * s;
-  ctx.strokeRect(-32 * s, -18 * s, 64 * s, 34 * s);
+  ctx.fillStyle = theme.surfaceFill;
+  ctx.strokeStyle = theme.surfaceStroke;
+  ctx.lineWidth = 2 * s;
+  ctx.fillRect(-25 * s, -14 * s, 50 * s, 26 * s);
+  ctx.strokeRect(-25 * s, -14 * s, 50 * s, 26 * s);
 
-  // Position mass label 'm' in cart center
-  drawMixedText(ctx, 0, -2 * s,
-    [{ text: 'm', italic: true }],
-    { fontSize: Math.round(16 * s), color: '#475569', align: 'center', baseline: 'middle', halo: true });
+  drawMixedText(ctx, 0, -1 * s, [{ text: 'm', italic: true }], {
+    fontSize: Math.round(14.5 * s),
+    color: theme.ink,
+    align: 'center',
+    baseline: 'middle',
+    halo: false,
+    adaptDark: true,
+  });
 
-  ctx.fillStyle = '#475569';
+  ctx.fillStyle = theme.inkMuted;
   ctx.beginPath();
-  ctx.arc(-18 * s, 16 * s, 6 * s, 0, Math.PI * 2);
-  ctx.arc(18 * s, 16 * s, 6 * s, 0, Math.PI * 2);
+  ctx.arc(-14 * s, 13 * s, 4.8 * s, 0, Math.PI * 2);
+  ctx.arc(14 * s, 13 * s, 4.8 * s, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
-
-  if (metrics.speed > 0.05) {
-    const vTip = drawArrow(ctx, cartCx, cartCy - 2 * s, clamp(metrics.speed * 12 * s, 24 * s, 90 * s), velocityAngle, 'var(--color-vel)', lw, true);
-    const vLabel = placeLabelBeyond(cartCx, cartCy, vTip.hx, vTip.hy, velocityAngle, 14 * s, 72 * s);
-    drawMixedText(ctx, vLabel.x, vLabel.y,
-      [{ text: 'v', italic: true, vector: true }],
-      { fontSize: fs, color: 'var(--color-vel)', align: vLabel.align, baseline: vLabel.baseline, halo: true });
-  }
-
-  const gTip = drawArrow(ctx, cartCx - 14 * s, cartCy, 68 * s, Math.PI / 2, 'var(--color-gravity)', lw, true);
-  const gLabel = placeLabelBeside(cartCx, cartCy, gTip.hx, gTip.hy, Math.PI / 2, 48 * s, 22 * s);
-  drawMixedText(ctx, gLabel.x, gLabel.y,
-    [{ text: 'F', italic: true, vector: true }, { text: 'g', subscript: true, italic: false }],
-    { fontSize: fs, color: 'var(--color-gravity)', align: gLabel.align, baseline: gLabel.baseline, halo: true });
-
-  const nTip = drawArrow(ctx, cartCx + 12 * s, cartCy, 62 * s, screenNormalAngle, 'var(--color-normal)', lw, true);
-  const nLabel = placeLabelBeyond(cartCx, cartCy, nTip.hx, nTip.hy, screenNormalAngle, 14 * s, 48 * s);
-  drawMixedText(ctx, nLabel.x, nLabel.y,
-    [{ text: 'F', italic: true, vector: true }, { text: 'N', subscript: true, italic: false }],
-    { fontSize: fs, color: 'var(--color-normal)', align: nLabel.align, baseline: nLabel.baseline, halo: true });
-
-  if (params.frictionEnabled && metrics.speed > 0.04) {
-    const fAngle = velocityAngle + Math.PI;
-    const fTip = drawArrow(ctx, cartCx, cartCy + 10 * s, clamp((20 + params.muK * 130) * s, 20 * s, 66 * s), fAngle, 'var(--color-friction)', lw, true);
-    const laneX = -Math.sin(fAngle);
-    const laneY = Math.cos(fAngle);
-    const upX = Math.cos(screenNormalAngle);
-    const upY = Math.sin(screenNormalAngle);
-    const lane = (laneX * upX + laneY * upY) >= 0 ? 22 * s : -22 * s;
-    const fLabel = placeLabelBeside(cartCx, cartCy, fTip.hx, fTip.hy, fAngle, 40 * s, lane);
-    drawMixedText(ctx, fLabel.x, fLabel.y,
-      [{ text: 'f', italic: true, vector: true }, { text: 'k', subscript: true, italic: false }],
-      { fontSize: fs, color: 'var(--color-friction)', align: fLabel.align, baseline: fLabel.baseline, halo: true });
-  }
-
-  drawMixedText(ctx, trackBox.x + 4, trackBox.y + 4,
-    [{ text: preset.label }],
-    { fontSize: Math.round(14 * s), color: '#334155', align: 'left', baseline: 'top' });
-
   ctx.restore();
+
+  scene.addCircle(cartCx, cartCy, 26 * s, 4);
+
+  // Force & Velocity Vectors: radiate from outward cart faces so shafts never cross 'm' inside the cart
+  const lw = 3.8 * s;
+  const fs = Math.round(15.5 * s);
+  const fgMag = params.mass * g;
+  const fgLen = clamp(32 * s + fgMag * 1.15 * s, 44 * s, 86 * s);
+  const fnRatio = metrics.normalForce / Math.max(fgMag, 1e-6);
+  const fnLen =
+    Math.abs(fnRatio) > 0.04 ? clamp(Math.abs(fnRatio) * fgLen, 20 * s, 96 * s) : 0;
+  const fnAngle = fnRatio >= 0 ? upwardNormalAngle : upwardNormalAngle + Math.PI;
+
+  // Outward anchor points on cart perimeter
+  const gStartX = cartCx;
+  const gStartY = cartCy + 13 * s;
+  const nStartX = cartCx + normalX * 14 * s;
+  const nStartY = cartCy - normalY * 14 * s;
+  const vStartX = cartCx + Math.cos(velocityAngle) * 25 * s;
+  const vStartY = cartCy + Math.sin(velocityAngle) * 25 * s;
+  const fStartX = trackPx - Math.cos(velocityAngle) * 14 * s;
+  const fStartY = trackPy - Math.sin(velocityAngle) * 14 * s;
+
+  // Pre-register vertical \vec{F}_g shaft so component labels stay strictly clear of it
+  const gTipX = gStartX;
+  const gTipY = gStartY + fgLen;
+  scene.addSegment(gStartX, gStartY, gTipX, gTipY, 5 * s);
+
+  // Optional rectangular decomposition of \vec{F}_g into \vec{F}_{g,\perp} and \vec{F}_{g,\parallel}
+  if (params.showComponents) {
+    const cosTh = 1 / dsDx;
+    const sinTh = Math.abs(slope) / dsDx;
+    const fgPerpLen = fgLen * cosTh;
+    const fgParLen = fgLen * sinTh;
+    const intoTrackAngle = upwardNormalAngle + Math.PI;
+    const downSlopeAngle = slope >= 0 ? tangentAngle + Math.PI : tangentAngle;
+
+    const perpEndX = gStartX + fgPerpLen * Math.cos(intoTrackAngle);
+    const perpEndY = gStartY + fgPerpLen * Math.sin(intoTrackAngle);
+    const gColor = resolveColor('var(--color-gravity)', true);
+
+    ctx.save();
+    ctx.strokeStyle = gColor;
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(perpEndX, perpEndY);
+    ctx.lineTo(gTipX, gTipY);
+    ctx.stroke();
+    ctx.restore();
+
+    if (fgPerpLen >= 16 * s) {
+      ctx.save();
+      ctx.globalAlpha = 0.82;
+      ctx.setLineDash([5, 4]);
+      const tipPerp = drawArrow(ctx, gStartX, gStartY, fgPerpLen, intoTrackAngle, gColor, 2.6 * s, theme.halo);
+      ctx.restore();
+      scene.addSegment(gStartX, gStartY, tipPerp.hx, tipPerp.hy, 4 * s);
+      // Step outward horizontally away from vertical \vec{F}_g
+      const perpOutX = Math.cos(intoTrackAngle) >= 0 ? 1 : -1;
+      scene.placeSideLabel(
+        ctx,
+        [
+          { text: 'F', italic: true, vector: true },
+          { text: 'g,⊥', subscript: true },
+        ],
+        {
+          x1: gStartX,
+          y1: gStartY,
+          x2: tipPerp.hx,
+          y2: tipPerp.hy,
+          outwardNormal: { x: perpOutX, y: 0.2 },
+          fontSize: Math.round(13.5 * s),
+          color: gColor,
+          halo: theme.halo,
+          adaptDark: true,
+          gap: Math.round(8 * s),
+        }
+      );
+    }
+
+    if (fgParLen >= 3 * s) {
+      const parStartX = cartCx + Math.cos(downSlopeAngle) * 25 * s;
+      const parStartY = cartCy + Math.sin(downSlopeAngle) * 25 * s;
+      const drawnParLen = Math.max(20 * s, fgParLen * 1.35);
+      ctx.save();
+      ctx.globalAlpha = 0.88;
+      const tipPar = drawArrow(ctx, parStartX, parStartY, drawnParLen, downSlopeAngle, gColor, 2.8 * s, theme.halo);
+      ctx.restore();
+      scene.addSegment(parStartX, parStartY, tipPar.hx, tipPar.hy, 4 * s);
+      scene.placeVectorLabel(
+        ctx,
+        [
+          { text: 'F', italic: true, vector: true },
+          { text: 'g,∥', subscript: true },
+        ],
+        {
+          originX: parStartX,
+          originY: parStartY,
+          tipX: tipPar.hx,
+          tipY: tipPar.hy,
+          angle: downSlopeAngle,
+          fontSize: Math.round(13.5 * s),
+          color: gColor,
+          halo: theme.halo,
+          adaptDark: true,
+          gap: 8 * s,
+          minReach: 18 * s,
+          preferredSide: -1,
+        }
+      );
+    }
+  }
+
+  // Gravitational force \vec{F}_g (vertical downward from bottom edge of cart)
+  const gColorMain = resolveColor('var(--color-gravity)', true);
+  const tipG = drawArrow(ctx, gStartX, gStartY, fgLen, Math.PI / 2, gColorMain, lw, theme.halo);
+  scene.placeVectorLabel(
+    ctx,
+    [
+      { text: 'F', italic: true, vector: true },
+      { text: 'g', subscript: true },
+    ],
+    {
+      originX: gStartX,
+      originY: gStartY,
+      tipX: tipG.hx,
+      tipY: tipG.hy,
+      angle: Math.PI / 2,
+      fontSize: fs,
+      color: gColorMain,
+      halo: theme.halo,
+      adaptDark: true,
+      gap: 9 * s,
+      minReach: 22 * s,
+      preferredSide: slope <= 0 ? -1 : 1, // Step opposite \vec{F}_{g,\perp} when components are shown
+    }
+  );
+
+  // Track normal force \vec{F}_N (outward from cart roof)
+  if (fnLen > 0) {
+    scene.drawVectorWithLabel(ctx, {
+      x: nStartX,
+      y: nStartY,
+      len: fnLen,
+      angle: fnAngle,
+      color: 'var(--color-normal)',
+      label: [
+        { text: 'F', italic: true, vector: true },
+        { text: 'N', subscript: true },
+      ],
+      lineWidth: lw,
+      fontSize: fs,
+      halo: theme.halo,
+      adaptDark: true,
+      gap: 9 * s,
+      minReach: 22 * s,
+      preferredSide: -1,
+    });
+  }
+
+  // Velocity \vec{v} (from front nose of cart)
+  if (metrics.speed > 0.06) {
+    const vLen = clamp(metrics.speed * 9.5 * s, 22 * s, 74 * s);
+    scene.drawVectorWithLabel(ctx, {
+      x: vStartX,
+      y: vStartY,
+      len: vLen,
+      angle: velocityAngle,
+      color: 'var(--color-vel)',
+      label: [{ text: 'v', italic: true, vector: true }],
+      lineWidth: lw,
+      fontSize: fs,
+      halo: theme.halo,
+      adaptDark: true,
+      gap: 9 * s,
+      minReach: 20 * s,
+      preferredSide: 1,
+    });
+  }
+
+  // Kinetic friction \vec{f}_k along the rail contact surface opposing motion
+  if (params.frictionEnabled && metrics.frictionForce > 0.05) {
+    const fAngle = velocityAngle + Math.PI;
+    const fkLen = clamp((metrics.frictionForce / Math.max(fgMag, 1e-6)) * fgLen * 2.2, 20 * s, 68 * s);
+    scene.drawVectorWithLabel(ctx, {
+      x: fStartX,
+      y: fStartY,
+      len: fkLen,
+      angle: fAngle,
+      color: 'var(--color-friction)',
+      label: [
+        { text: 'f', italic: true, vector: true },
+        { text: 'k', subscript: true },
+      ],
+      lineWidth: 3.4 * s,
+      fontSize: fs,
+      halo: theme.halo,
+      adaptDark: true,
+      gap: 8 * s,
+      minReach: 18 * s,
+      preferredSide: -1,
+    });
+  }
+
+  return { cartCx, cartCy };
 }
 
-function drawEnergyBars(ctx: CanvasRenderingContext2D, rect: { x: number; y: number; w: number; h: number }, metrics: Metrics) {
-  drawPanelFrame(ctx, rect, 'Energy ledger');
+function drawEnergyBars(
+  ctx: CanvasRenderingContext2D,
+  rect: { x: number; y: number; w: number; h: number },
+  metrics: Metrics,
+  theme: CanvasTheme,
+  s: number
+) {
+  ctx.save();
+  ctx.fillStyle = theme.badgeBg;
+  ctx.strokeStyle = theme.badgeBorder;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.roundRect(rect.x, rect.y, rect.w, rect.h, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  drawMixedText(ctx, rect.x + 12, rect.y + 12, [{ text: 'Energy ledger (J)', sans: true }], {
+    fontSize: Math.round(13 * s),
+    color: theme.ink,
+    align: 'left',
+    baseline: 'top',
+    halo: false,
+    adaptDark: true,
+  });
 
   const entries = [
-    { label: [{ text: 'K', italic: true }], value: metrics.kinetic, color: resolveColor('var(--color-vel)') },
-    { label: [{ text: 'U', italic: true }, { text: 'g', subscript: true, italic: false }], value: metrics.potential, color: resolveColor('var(--color-gravity)') },
-    { label: [{ text: 'E', italic: true }, { text: 'mech', subscript: true, italic: false }], value: metrics.mechanical, color: '#1d4ed8' },
-    { label: [{ text: 'E', italic: true }, { text: 'diss', subscript: true, italic: false }], value: metrics.dissipated, color: '#b91c1c' }
+    {
+      label: [{ text: 'K', italic: true }],
+      value: metrics.kinetic,
+      color: resolveColor('var(--color-vel)', true),
+    },
+    {
+      label: [
+        { text: 'U', italic: true },
+        { text: 'g', subscript: true },
+      ],
+      value: metrics.potential,
+      color: resolveColor('var(--color-gravity)', true),
+    },
+    {
+      label: [
+        { text: 'E', italic: true },
+        { text: 'mech', subscript: true },
+      ],
+      value: metrics.mechanical,
+      color: resolveColor('var(--color-force-app)', true),
+    },
+    {
+      label: [
+        { text: 'E', italic: true },
+        { text: 'diss', subscript: true },
+      ],
+      value: metrics.dissipated,
+      color: resolveColor('var(--color-friction)', true),
+    },
   ];
-  const maxEnergy = Math.max(1, metrics.initialMechanical, ...entries.map((entry) => entry.value)) * 1.16;
-  const chart = { x: rect.x + 38, y: rect.y + 36, w: rect.w - 62, h: rect.h - 76 };
+
+  const maxEnergy =
+    Math.max(1, metrics.initialMechanical, ...entries.map((entry) => entry.value)) * 1.18;
+  const chart = {
+    x: rect.x + 14,
+    y: rect.y + 42,
+    w: rect.w - 28,
+    h: Math.max(60, rect.h - 76),
+  };
   const baseY = chart.y + chart.h;
   const slot = chart.w / entries.length;
 
-  ctx.strokeStyle = '#cbd5e1';
+  ctx.strokeStyle = theme.axis;
   ctx.lineWidth = 1.2;
   ctx.beginPath();
-  ctx.moveTo(chart.x - 12, baseY);
-  ctx.lineTo(chart.x + chart.w + 4, baseY);
+  ctx.moveTo(chart.x, baseY);
+  ctx.lineTo(chart.x + chart.w, baseY);
   ctx.stroke();
 
-  ctx.strokeStyle = '#94a3b8';
-  ctx.setLineDash([5, 4]);
+  // Initial mechanical energy reference line E_0
   const initialY = baseY - (metrics.initialMechanical / maxEnergy) * chart.h;
+  ctx.strokeStyle = theme.inkMuted;
+  ctx.lineWidth = 1.1;
+  ctx.setLineDash([4, 4]);
   ctx.beginPath();
-  ctx.moveTo(chart.x - 10, initialY);
-  ctx.lineTo(chart.x + chart.w + 4, initialY);
+  ctx.moveTo(chart.x, initialY);
+  ctx.lineTo(chart.x + chart.w, initialY);
   ctx.stroke();
   ctx.setLineDash([]);
-  drawMixedText(ctx, chart.x + chart.w, initialY - 5,
-    [{ text: 'E', italic: true }, { text: '0', subscript: true, italic: false }, { text: ' (init)' }],
+
+  drawMixedText(
+    ctx,
+    chart.x + chart.w,
+    initialY - 4,
+    [
+      { text: 'E', italic: true },
+      { text: '0', subscript: true },
+    ],
     {
-      fontSize: 13,
-      color: '#475569',
+      fontSize: 12,
+      color: theme.inkMuted,
       align: 'right',
       baseline: 'bottom',
-      halo: true
+      halo: theme.badgeBg,
+      adaptDark: true,
     }
   );
 
   entries.forEach((entry, i) => {
-    const barW = Math.min(46, slot * 0.42);
+    const barW = Math.min(34, slot * 0.54);
     const cx = chart.x + slot * (i + 0.5);
     const barH = Math.max(0, (entry.value / maxEnergy) * chart.h);
+
     ctx.fillStyle = entry.color;
     ctx.fillRect(cx - barW / 2, baseY - barH, barW, barH);
-    ctx.strokeStyle = '#1e293b';
+    ctx.strokeStyle = theme.isDark ? 'rgba(248, 250, 252, 0.4)' : 'rgba(15, 23, 42, 0.35)';
     ctx.lineWidth = 1;
     ctx.strokeRect(cx - barW / 2, baseY - barH, barW, barH);
-    drawMixedText(ctx, cx, baseY + 14, entry.label, {
-      fontSize: 15,
-      color: '#334155',
+
+    drawMixedText(ctx, cx, baseY + 8, entry.label, {
+      fontSize: 13.5,
+      color: theme.ink,
       align: 'center',
       baseline: 'top',
-      halo: true
+      halo: false,
+      adaptDark: true,
     });
-    drawMixedText(ctx, cx, baseY - barH - 6, [{ text: entry.value.toFixed(1) }], {
-      fontSize: 13,
-      color: '#334155',
+    drawMixedText(ctx, cx, baseY - barH - 4, [{ text: entry.value.toFixed(0) }], {
+      fontSize: 11.5,
+      color: theme.inkMuted,
       align: 'center',
       baseline: 'bottom',
-      halo: true
+      halo: theme.badgeBg,
+      adaptDark: true,
     });
   });
+
+  ctx.restore();
 }
 
-function drawWorkGraph(
+function drawEndStop(
   ctx: CanvasRenderingContext2D,
-  opts: {
-    rect: { x: number; y: number; w: number; h: number };
-    preset: TrackPreset;
-    params: Params;
-    state: SimState;
-    metrics: Metrics;
-  }
+  x: number,
+  y: number,
+  direction: 1 | -1,
+  theme: CanvasTheme
 ) {
-  const { rect, preset, params, state, metrics } = opts;
-  drawPanelFrame(ctx, rect, 'Tangential force and work');
-
-  const padL = 42;
-  const padR = 16;
-  const padT = 34;
-  const padB = 34;
-  const chart = { x: rect.x + padL, y: rect.y + padT, w: rect.w - padL - padR, h: rect.h - padT - padB };
-  const samples = sampleTrack(preset, 180);
-  const gravityForces = samples.map((point) => gravityTangentForce(params.mass, preset.dy(point.x)));
-  const frictionMag = params.frictionEnabled ? params.muK * params.mass * g : 0;
-  const forceLimit = Math.max(8, ...gravityForces.map((force) => Math.abs(force)), frictionMag) * 1.25;
-  const mapX = (x: number) => chart.x + ((x - preset.xMin) / (preset.xMax - preset.xMin)) * chart.w;
-  const mapF = (force: number) => chart.y + chart.h / 2 - (force / forceLimit) * (chart.h / 2);
-  const zeroY = mapF(0);
-
-  ctx.strokeStyle = '#cbd5e1';
-  ctx.lineWidth = 1.2;
-  ctx.strokeRect(chart.x, chart.y, chart.w, chart.h);
-  ctx.beginPath();
-  ctx.moveTo(chart.x, zeroY);
-  ctx.lineTo(chart.x + chart.w, zeroY);
-  ctx.stroke();
-
-  const shadeStart = preset.startX;
-  const shadeEnd = state.x;
-  if (Math.abs(shadeEnd - shadeStart) > 0.02) {
-    const n = 90;
-    const positiveWork = metrics.workGravity >= 0;
-    ctx.fillStyle = positiveWork ? 'rgba(21,128,61,0.16)' : 'rgba(185,28,28,0.14)';
-    ctx.beginPath();
-    ctx.moveTo(mapX(shadeStart), zeroY);
-    for (let i = 0; i <= n; i += 1) {
-      const t = i / n;
-      const x = shadeStart + (shadeEnd - shadeStart) * t;
-      ctx.lineTo(mapX(x), mapF(gravityTangentForce(params.mass, preset.dy(x))));
-    }
-    ctx.lineTo(mapX(shadeEnd), zeroY);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  ctx.strokeStyle = resolveColor('var(--color-gravity)');
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  samples.forEach((point, i) => {
-    const px = mapX(point.x);
-    const py = mapF(gravityTangentForce(params.mass, preset.dy(point.x)));
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  });
-  ctx.stroke();
-
-  if (params.frictionEnabled) {
-    const frictionForce = -state.direction * frictionMag;
-    ctx.strokeStyle = resolveColor('var(--color-friction)');
-    ctx.lineWidth = 1.8;
-    ctx.setLineDash([6, 4]);
-    ctx.beginPath();
-    ctx.moveTo(chart.x, mapF(frictionForce));
-    ctx.lineTo(chart.x + chart.w, mapF(frictionForce));
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
-
-  const cartX = mapX(state.x);
-  ctx.strokeStyle = '#0f172a';
-  ctx.lineWidth = 1.2;
-  ctx.setLineDash([3, 4]);
-  ctx.beginPath();
-  ctx.moveTo(cartX, chart.y);
-  ctx.lineTo(cartX, chart.y + chart.h);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  drawMixedText(ctx, chart.x + chart.w / 2, rect.y + rect.h - 6,
-    [{ text: 'Position ' }, { text: 'x', italic: true }, { text: ' (m)' }],
-    {
-      fontSize: 14,
-      color: '#475569',
-      align: 'center',
-      baseline: 'bottom',
-      halo: true
-    }
-  );
-  ctx.save();
-  ctx.translate(rect.x + 12, chart.y + chart.h / 2);
-  ctx.rotate(-Math.PI / 2);
-  drawMixedText(ctx, 0, 0,
-    [{ text: 'F', italic: true }, { text: 'tan', subscript: true, italic: false }, { text: ' (N)' }],
-    {
-      fontSize: 14,
-      color: '#475569',
-      align: 'center',
-      halo: true
-    }
-  );
-  ctx.restore();
-
-  drawMixedText(ctx, chart.x + 4, chart.y + 6,
-    [
-      { text: 'W', italic: true },
-      { text: 'g', subscript: true, italic: false },
-      { text: ` = ${metrics.workGravity.toFixed(1)} J,  ` },
-      { text: 'W', italic: true },
-      { text: 'f', subscript: true, italic: false },
-      { text: ` = ${metrics.workFriction.toFixed(1)} J` }
-    ],
-    { fontSize: 14, color: '#334155', align: 'left', baseline: 'top', halo: true });
-}
-
-function drawPanelFrame(ctx: CanvasRenderingContext2D, rect: { x: number; y: number; w: number; h: number }, title: string) {
-  ctx.save();
-  ctx.fillStyle = 'rgba(255,255,255,0.78)';
-  ctx.strokeStyle = '#cbd5e1';
-  ctx.lineWidth = 1.2;
-  ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
-  ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
-  drawMixedText(ctx, rect.x + 12, rect.y + 12, [{ text: title }], {
-    fontSize: 15,
-    color: '#334155',
-    align: 'left',
-    baseline: 'top'
-  });
-  ctx.restore();
-}
-
-function drawEndStop(ctx: CanvasRenderingContext2D, x: number, y: number, direction: 1 | -1) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(direction === 1 ? -0.25 : 0.25);
-  ctx.strokeStyle = '#475569';
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = theme.inkMuted;
+  ctx.lineWidth = 2.8;
   ctx.beginPath();
-  ctx.moveTo(0, -26);
-  ctx.lineTo(0, 14);
+  ctx.moveTo(0, -22);
+  ctx.lineTo(0, 10);
   ctx.stroke();
   ctx.restore();
 }
@@ -958,14 +1466,21 @@ function bisectRoot(preset: TrackPreset, a: number, b: number, energyPerMass: nu
   return (lo + hi) / 2;
 }
 
-function findReachableLimit(preset: TrackPreset, x0: number, x1: number, energyPerMass: number, lossPerMeter: number) {
+function findReachableLimit(
+  preset: TrackPreset,
+  x0: number,
+  x1: number,
+  energyPerMass: number,
+  lossPerMeter: number
+) {
   let lo = 0;
   let hi = 1;
 
   for (let i = 0; i < 30; i += 1) {
     const mid = (lo + hi) / 2;
     const x = x0 + (x1 - x0) * mid;
-    const remaining = energyPerMass - lossPerMeter * arcLength(preset, x0, x, 8) - potentialPerMass(preset, x);
+    const remaining =
+      energyPerMass - lossPerMeter * arcLength(preset, x0, x, 6) - potentialPerMass(preset, x);
     if (remaining >= 0) lo = mid;
     else hi = mid;
   }
@@ -973,7 +1488,12 @@ function findReachableLimit(preset: TrackPreset, x0: number, x1: number, energyP
   return x0 + (x1 - x0) * lo;
 }
 
-function nudgeWithinEnergySurface(preset: TrackPreset, x: number, direction: 1 | -1, energyPerMass: number) {
+function nudgeWithinEnergySurface(
+  preset: TrackPreset,
+  x: number,
+  direction: 1 | -1,
+  energyPerMass: number
+) {
   const distances = [TURN_NUDGE, TURN_NUDGE * 3, TURN_NUDGE * 8];
   for (const distance of distances) {
     const candidate = clamp(x + direction * distance, preset.xMin, preset.xMax);
@@ -988,10 +1508,6 @@ function downhillDirection(preset: TrackPreset, x: number, fallbackDirection: 1 
   const slope = preset.dy(x);
   if (Math.abs(slope) < 0.015) return fallbackDirection === 1 ? -1 : 1;
   return slope > 0 ? -1 : 1;
-}
-
-function gravityTangentForce(mass: number, slope: number) {
-  return -mass * g * slope / Math.sqrt(1 + slope * slope);
 }
 
 function arcLength(preset: TrackPreset, a: number, b: number, segments: number) {
@@ -1015,85 +1531,59 @@ function potentialPerMass(preset: TrackPreset, x: number) {
   return g * preset.y(clamp(x, preset.xMin, preset.xMax));
 }
 
-function clamp(value: number, min: number, max: number) {
-  if (!Number.isFinite(value)) return min;
-  return Math.min(max, Math.max(min, value));
-}
-
-const ControlRow = ({ label, name, min, max, step, value, onChange, disabled = false, onReset }: {
+function ControlRow({
+  label,
+  name,
+  min,
+  max,
+  step,
+  value,
+  onChange,
+  onReset,
+}: {
   label: React.ReactNode;
   name: string;
-  min: string;
-  max: string;
-  step: string;
+  min: number;
+  max: number;
+  step: number;
   value: number;
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  disabled?: boolean;
   onReset?: () => void;
-}) => (
-  <div style={{ display: 'grid', gridTemplateColumns: '130px 1fr 68px auto', gap: '8px', alignItems: 'center', marginBottom: '8px', opacity: disabled ? 0.55 : 1 }}>
-    <label style={{ fontSize: '13px', fontWeight: 500 }}>{label}</label>
-    <input type="range" name={name} min={min} max={max} step={step}
-      value={value} onChange={onChange} disabled={disabled} />
-    <input type="number" name={name} min={min} max={max} step={step} value={value}
-      onChange={onChange} disabled={disabled} style={{ fontSize: '13px', padding: '4px 6px' }} />
-    {onReset && (
-      <button
-        type="button"
-        onClick={onReset}
-        disabled={disabled}
-        title="Reset parameter to default"
-        style={{
-          padding: '2px 6px',
-          fontSize: '11px',
-          lineHeight: 1,
-          border: '1px solid var(--border-color)',
-          borderRadius: '4px',
-          background: 'transparent',
-          cursor: disabled ? 'not-allowed' : 'pointer',
-          color: 'var(--text-muted)'
-        }}
-      >
-        ↺
-      </button>
-    )}
-  </div>
-);
-
-const SelectRow = ({ label, value, onChange }: {
-  label: React.ReactNode;
-  value: TrackPresetId;
-  onChange: (e: React.ChangeEvent<HTMLSelectElement>) => void;
-}) => (
-  <div style={{ display: 'grid', gridTemplateColumns: '130px 1fr', gap: '10px', alignItems: 'center', marginBottom: '8px' }}>
-    <label style={{ fontSize: '13px', fontWeight: 500 }}>{label}</label>
-    <select value={value} onChange={onChange} style={{ fontSize: '13px', padding: '5px 6px' }}>
-      {PRESET_ORDER.map((presetId) => (
-        <option key={presetId} value={presetId}>{TRACK_PRESETS[presetId].label}</option>
-      ))}
-    </select>
-  </div>
-);
-
-const ToggleRow = ({ label, name, checked, onChange }: {
-  label: React.ReactNode;
-  name: string;
-  checked: boolean;
-  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
-}) => (
-  <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', fontSize: '13px', fontWeight: 500, marginBottom: '8px' }}>
-    <span>{label}</span>
-    <input type="checkbox" name={name} checked={checked} onChange={onChange} />
-  </label>
-);
-
-const MetricRow = ({ label, value, color = '#334155' }: {
-  label: React.ReactNode;
-  value: string;
-  color?: string;
-}) => (
-  <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '8px', borderBottom: '1px solid var(--border-color)', marginBottom: '8px', gap: '10px' }}>
-    <span className="text-muted">{label}</span>
-    <span style={{ fontWeight: 600, color, textAlign: 'right' }}>{value}</span>
-  </div>
-);
+}) {
+  return (
+    <div className="sim-control-row">
+      <label htmlFor={`we-${name}`}>{label}</label>
+      <input
+        id={`we-${name}`}
+        type="range"
+        name={name}
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={onChange}
+      />
+      <input
+        type="number"
+        name={name}
+        min={min}
+        max={max}
+        step={step}
+        value={Number(value.toFixed(2))}
+        aria-label={`${name} numeric value`}
+        onChange={onChange}
+      />
+      {onReset && (
+        <button
+          type="button"
+          className="sim-param-reset"
+          onClick={onReset}
+          title="Reset parameter to default"
+          aria-label={`Reset ${name}`}
+        >
+          ↺
+        </button>
+      )}
+    </div>
+  );
+}

@@ -8,11 +8,11 @@ export const kinematicsGraphsGuide: SimGuideContent = {
     'Match a moving object to the three graphs, including sign (direction) and piecewise segments.',
   ],
   howToUse: [
-    'Pick a motion profile (constant $v$, constant $a$, accelerate–cruise–brake, or a turnaround).',
-    'Play the cart and watch the cursor sweep all three graphs together.',
-    'Set the analysis interval $[t_A, t_B]$ and compare the $x$–$t$ slope with $v_\\mathrm{avg}$.',
-    'Shade the $v$–$t$ graph and check that the signed area equals $\\Delta x$ in Live Dynamics.',
-    'On the turnaround profile, note that $v$ changes sign while $a$ stays negative.',
+    'Pick a motion profile (constant $v$, constant $a$, accelerate–cruise–brake, or turnaround).',
+    'Play the cart or drag directly across the graphs to scrub the shared time cursor $t$.',
+    'Set $[t_A, t_B]$ and compare the $x$–$t$ secant slope with $v_{\\mathrm{avg}}$ (enable Show values to check numbers).',
+    'Shade the $v$–$t$ graph and verify that the signed area equals $\\Delta x$.',
+    'On the turnaround profile, note that $v$ crosses zero while $a$ remains constant and negative.',
   ],
   watchFors: [
     'Reading the height of an $x$–$t$ graph as speed (height is position; slope is velocity).',
@@ -21,10 +21,10 @@ export const kinematicsGraphsGuide: SimGuideContent = {
     'Forgetting that constant $a$ makes $v$–$t$ a straight line and $x$–$t$ a parabola.',
   ],
   canvasTips: [
-    'Top strip: the cart. The three graphs share one time axis and one cursor.',
-    'Blue dashed secant = average slope on the chosen interval.',
-    'Green shading on $v$–$t$ is $\\Delta x$; purple shading on $a$–$t$ is $\\Delta v$.',
-    'Live Dynamics reports slope, area, and the instantaneous values at the cursor.',
+    'Top strip: the 1-D cart. All three graphs share one time axis and one draggable cursor.',
+    'Blue dashed secant = average slope on $[t_A, t_B]$.',
+    'Green shading on $v$–$t$ is $\\Delta x$; amber/violet shading on $a$–$t$ is $\\Delta v$.',
+    'Enable Show values to check instantaneous $x, v, a$ and interval slope/area quantitatively.',
   ],
   tryThis:
     'On accelerate–cruise–brake, set $[t_A, t_B]$ over the cruise segment only. Is the $x$–$t$ slope equal to the $v$–$t$ height? Why is the $a$–$t$ area zero there?',

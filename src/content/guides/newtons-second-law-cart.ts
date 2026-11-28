@@ -9,25 +9,25 @@ export const newtonsSecondLawCartGuide: SimGuideContent = {
   ],
   howToUse: [
     'Start with friction off and moderate $m_h$ relative to $m_c$.',
-    'Play and compare Live Dynamics $a$ and $T$ to the theory formulas.',
-    'Toggle Object FBDs vs System FBD to see when tension appears.',
-    'Enable friction and find a hanging mass that stays at rest (static threshold).',
+    'Play and compare the vector lengths on the cart and hanger; enable Show values to check $a$ and $T$.',
+    'Switch Diagram between Both free-body diagrams and Combined system to see when tension appears.',
+    'Enable Track friction and find a hanging mass that stays at rest (static threshold).',
     'Increase $m_h$ past threshold and watch kinetic friction set a new $a$.',
   ],
   watchFors: [
-    'Assuming tension equals $m_h g$ during acceleration.',
+    'Assuming tension equals $F_{g,h} = m_h g$ during acceleration.',
     'Treating cart and hanger as having different acceleration magnitudes.',
     'Including tension in the system-level net external force.',
     'Forgetting to check static friction before assuming kinetic friction.',
   ],
   canvasTips: [
     'String constraint: cart horizontal speed and hanger vertical speed share $|a|$.',
-    'Cart FBD: tension, weight, normal, and friction when enabled.',
-    'Hanger FBD: weight down, tension up — if $a > 0$ downward, weight exceeds tension.',
-    'System view highlights external driving force vs total mass ($T$ is internal).',
+    'Cart FBD: $\\vec{T}$, $\\vec{F}_{g,c}$, $\\vec{N}$, and friction $\\vec{f}$ when enabled.',
+    'Hanger FBD: $\\vec{F}_{g,h}$ down, $\\vec{T}$ up — if $a > 0$ downward, $F_{g,h}$ exceeds $T$.',
+    'Combined system view highlights external driving force vs total mass ($\\pm\\vec{T}$ is internal).',
   ],
   tryThis:
-    'While the hanger descends, compare $T$ with $m_h g$ using the free-body diagrams and the $T$ vs $m_h g$ metric.',
+    'While the hanger descends, compare $\\vec{T}$ with $\\vec{F}_{g,h}$ on the hanger diagram, then use Compare setup after doubling $m_h$.',
   revisionProblems: [
     {
       id: 'n2-1',

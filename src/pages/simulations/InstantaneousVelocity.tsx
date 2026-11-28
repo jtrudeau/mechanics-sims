@@ -1,45 +1,95 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { InlineMath, BlockMath } from 'react-katex';
-import { drawMixedText, drawCoordinateGrid, resolveColor, fitStage } from '../../components/physics/drawUtils';
+import {
+  drawCoordinateGrid,
+  drawMixedText,
+  fitStage,
+  getCanvasTheme,
+  resolveColor,
+} from '../../components/physics/drawUtils';
 import { SimulationLayout } from '../../components/layout/SimulationLayout';
 import { useCanvasStage } from '../../hooks/useCanvasStage';
 import { parseUrlParams } from '../../hooks/useUrlSync';
 import { PredictionGate } from '../../components/pedagogy/PredictionGate';
 import { predictionChallenges } from '../../content/predictionChallenges';
 
-const DEFAULT_PARAMS = {
+type Params = {
+  x0: number;
+  v0: number;
+  a: number;
+  t1: number;
+  dt: number;
+  tMax: number;
+};
+
+const DEFAULT_PARAMS: Params = {
   x0: 0,
   v0: 2,
   a: 1,
-  t1: 2,
-  dt: 1,
-  tMax: 8
+  t1: 2.0,
+  dt: 2.0,
+  tMax: 8,
 };
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+function sanitize(p: Params): Params {
+  const tMax = clamp(p.tMax || 8, 2, 24);
+  const dt = clamp(p.dt, 0.02, Math.max(0.5, tMax - 0.2));
+  const t1 = clamp(p.t1, 0, Math.max(0, tMax - 0.05));
+  return {
+    x0: clamp(p.x0, -20, 20),
+    v0: clamp(p.v0, -10, 10),
+    a: clamp(p.a, -5, 5),
+    t1,
+    dt: Math.min(dt, Math.max(0.02, tMax - t1)),
+    tMax,
+  };
+}
 
 export default function InstantaneousVelocity() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const chartGeomRef = useRef({
+    padL: 68,
+    padR: 22,
+    padT: 22,
+    padB: 48,
+    W: 640,
+    H: 420,
+    xMin: -2,
+    xMax: 50,
+  });
+  const dragModeRef = useRef<'t1' | 't2' | null>(null);
   const stageGen = useCanvasStage(canvasRef);
 
   const [fontsReady, setFontsReady] = useState(false);
+  const [themeRevision, setThemeRevision] = useState(0);
+  const [hoverHandle, setHoverHandle] = useState<'t1' | 't2' | null>(null);
+  const [activeHandle, setActiveHandle] = useState<'t1' | 't2' | null>(null);
+
   useEffect(() => {
     if (typeof document !== 'undefined' && 'fonts' in document) {
       document.fonts.ready.then(() => setFontsReady(true));
     }
+    if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
+      const obs = new MutationObserver(() => setThemeRevision((r) => r + 1));
+      obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+      return () => obs.disconnect();
+    }
   }, []);
-  
+
   const [searchParams] = useSearchParams();
-  const [params, setParams] = useState(() => parseUrlParams(searchParams, DEFAULT_PARAMS));
+  const [params, setParams] = useState<Params>(() =>
+    sanitize(parseUrlParams(searchParams, DEFAULT_PARAMS))
+  );
 
   useEffect(() => {
-    setParams((prev) => parseUrlParams(searchParams, prev));
+    setParams((prev) => sanitize(parseUrlParams(searchParams, prev)));
   }, [searchParams]);
 
   const handleApplyChallenge = useCallback((setup: Record<string, unknown>) => {
-    setParams((prev) => ({
-      ...prev,
-      ...(setup as Partial<typeof DEFAULT_PARAMS>),
-    }));
+    setParams((prev) => sanitize({ ...prev, ...(setup as Partial<Params>) }));
   }, []);
 
   const challengeContent = (
@@ -50,338 +100,566 @@ export default function InstantaneousVelocity() {
   );
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setParams({ ...params, [e.target.name]: parseFloat(e.target.value) });
+    const val = Number.parseFloat(e.target.value);
+    if (!Number.isFinite(val)) return;
+    setParams((prev) => sanitize({ ...prev, [e.target.name]: val }));
   };
 
-  const x_of_t = (t: number) => params.x0 + params.v0 * t + 0.5 * params.a * t * t;
-  const v_of_t = (t: number) => params.v0 + params.a * t;
+  const reset = () => setParams(DEFAULT_PARAMS);
 
+  const xOfT = useCallback(
+    (t: number) => params.x0 + params.v0 * t + 0.5 * params.a * t * t,
+    [params.a, params.v0, params.x0]
+  );
+  const vOfT = useCallback((t: number) => params.v0 + params.a * t, [params.a, params.v0]);
+
+  // ── Direct Pointer Dragging on Points t1 & t2 ─────────────────────────────
+  const hitTestHandle = (px: number, py: number): 't1' | 't2' | null => {
+    const { padL, padR, padT, padB, W, H, xMin, xMax } = chartGeomRef.current;
+    const mapT = (t: number) => padL + (t / params.tMax) * (W - padL - padR);
+    const mapX = (x: number) => H - padB - ((x - xMin) / Math.max(1e-6, xMax - xMin)) * (H - padT - padB);
+
+    const t2 = params.t1 + params.dt;
+    const p1x = mapT(params.t1);
+    const p1y = mapX(xOfT(params.t1));
+    const p2x = mapT(t2);
+    const p2y = mapX(xOfT(t2));
+
+    const d2 = Math.hypot(px - p2x, py - p2y);
+    const d1 = Math.hypot(px - p1x, py - p1y);
+    // Prefer t2 when both points sit very close together so user can always pull t2 away
+    if (d2 < 20 && d2 <= d1 + 4) return 't2';
+    if (d1 < 20) return 't1';
+    return null;
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    const hit = hitTestHandle(px, py);
+    if (hit) {
+      dragModeRef.current = hit;
+      setActiveHandle(hit);
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    const mode = dragModeRef.current;
+
+    if (mode) {
+      const { padL, padR, W } = chartGeomRef.current;
+      const plotW = Math.max(20, W - padL - padR);
+      const rawT = ((px - padL) / plotW) * params.tMax;
+      const snappedT = Math.round(rawT * 20) / 20;
+
+      setParams((prev) => {
+        if (mode === 't1') {
+          const nextT1 = clamp(snappedT, 0, prev.tMax - 0.1);
+          return sanitize({ ...prev, t1: nextT1 });
+        }
+        const nextDt = clamp(Math.round((rawT - prev.t1) * 50) / 50, 0.02, prev.tMax - prev.t1);
+        return sanitize({ ...prev, dt: nextDt });
+      });
+    } else {
+      setHoverHandle(hitTestHandle(px, py));
+    }
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (dragModeRef.current) {
+      dragModeRef.current = null;
+      setActiveHandle(null);
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    }
+  };
+
+  // ── Render Position–Time Curve, Secant, and Tangent ───────────────────────
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const { ctx, w: W, h: H, s } = fitStage(canvas, 420);
+    const { ctx, w: W, h: H, s } = fitStage(canvas, 424);
+    const theme = getCanvasTheme();
 
-    // Padding: extra left room for y-axis label, extra bottom for x-axis label
-    const padL = Math.round(72 * Math.min(s, 1.2));
-    const padR = 22;
-    const padT = 24;
-    const padB = Math.round(52 * Math.min(s, 1.2));
-    const fs = Math.round(16 * s);
+    const padL = Math.round(68 * Math.min(s, 1.18));
+    const padR = 24;
+    const padT = 22;
+    const padB = Math.round(46 * Math.min(s, 1.18));
+    const fs = Math.round(15.5 * s);
 
     drawCoordinateGrid(ctx, W, H, {
-      backgroundColor: '#fcfdfd',
-      gridColor: '#e2e8f0',
-      subdivisionColor: '#f8fafc'
+      backgroundColor: theme.paper,
+      gridColor: theme.gridMajor,
+      subdivisionColor: theme.gridMinor,
     });
 
     const tMin = 0;
     const tMax = params.tMax;
 
-    // Auto-range y
-    let xMin = x_of_t(tMin);
-    let xMax = x_of_t(tMin);
-    for (let t = 0; t <= tMax; t += 0.1) {
-      const x = x_of_t(t);
-      if (x < xMin) xMin = x;
-      if (x > xMax) xMax = x;
+    let xMin = xOfT(tMin);
+    let xMax = xOfT(tMin);
+    for (let t = 0; t <= tMax + 1e-6; t += tMax / 160) {
+      const xv = xOfT(t);
+      if (xv < xMin) xMin = xv;
+      if (xv > xMax) xMax = xv;
     }
-    const xRange = Math.max(1, xMax - xMin);
-    xMin -= xRange * 0.12;
-    xMax += xRange * 0.12;
+    const xRange = Math.max(2, xMax - xMin);
+    xMin -= xRange * 0.14;
+    xMax += xRange * 0.14;
 
-    const mapT = (t: number) => padL + (t - tMin) / (tMax - tMin) * (W - padL - padR);
-    const mapX = (x: number) => H - padB - (x - xMin) / (xMax - xMin) * (H - padT - padB);
+    chartGeomRef.current = { padL, padR, padT, padB, W, H, xMin, xMax };
 
-    const chartH = H - padT - padB;
+    const plotW = Math.max(40, W - padL - padR);
+    const plotH = Math.max(40, H - padT - padB);
+    const mapT = (t: number) => padL + ((t - tMin) / (tMax - tMin)) * plotW;
+    const mapX = (x: number) => padT + plotH - ((x - xMin) / (xMax - xMin)) * plotH;
 
-    // ── Grid ──────────────────────────────────────────────────────
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 1;
+    // Plot frame & zero line
+    ctx.strokeStyle = theme.axis;
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(padL, padT, plotW, plotH);
 
-    const numTTicks = Math.min(8, Math.floor(tMax));
+    if (xMin < 0 && xMax > 0) {
+      ctx.strokeStyle = theme.zeroLine;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padL, mapX(0));
+      ctx.lineTo(padL + plotW, mapX(0));
+      ctx.stroke();
+    }
+
+    // Tick marks & numbers
+    const numTTicks = Math.min(8, Math.max(4, Math.round(tMax)));
     for (let i = 0; i <= numTTicks; i++) {
       const tVal = tMin + (i / numTTicks) * (tMax - tMin);
-      const px = mapT(tVal);
-      ctx.beginPath(); ctx.moveTo(px, padT); ctx.lineTo(px, H - padB); ctx.stroke();
+      drawMixedText(ctx, mapT(tVal), padT + plotH + 14, [{ text: tVal.toFixed(tMax % 1 === 0 ? 0 : 1) }], {
+        fontSize: 12.5,
+        color: theme.inkMuted,
+        align: 'center',
+        baseline: 'middle',
+        halo: theme.halo,
+        adaptDark: true,
+      });
     }
+
     const numXTicks = 5;
     for (let i = 0; i <= numXTicks; i++) {
       const xVal = xMin + (i / numXTicks) * (xMax - xMin);
-      const py = mapX(xVal);
-      ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(W - padR, py); ctx.stroke();
+      drawMixedText(ctx, padL - 9, mapX(xVal), [{ text: xVal.toFixed(Math.abs(xRange) >= 25 ? 0 : 1) }], {
+        fontSize: 12.5,
+        color: theme.inkMuted,
+        align: 'right',
+        baseline: 'middle',
+        halo: theme.halo,
+        adaptDark: true,
+      });
     }
 
-    // ── Axes ──────────────────────────────────────────────────────
-    ctx.strokeStyle = '#94a3b8';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(padL, padT); ctx.lineTo(padL, H - padB); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(padL, H - padB); ctx.lineTo(W - padR, H - padB); ctx.stroke();
-
-    // ── Tick labels ───────────────────────────────────────────────
-    ctx.fillStyle = '#475569';
-
-    // T-axis (horizontal) ticks
-    for (let i = 0; i <= numTTicks; i++) {
-      const tVal = tMin + (i / numTTicks) * (tMax - tMin);
-      const px = mapT(tVal);
-      drawMixedText(ctx, px, H - padB + 16, [{ text: tVal.toFixed(1) }], { fontSize: 13, color: '#475569', align: 'center' });
-    }
-
-    // X-axis (vertical) ticks
-    for (let i = 0; i <= numXTicks; i++) {
-      const xVal = xMin + (i / numXTicks) * (xMax - xMin);
-      const py = mapX(xVal);
-      drawMixedText(ctx, padL - 10, py, [{ text: xVal.toFixed(1) }], { fontSize: 13, color: '#475569', align: 'right' });
-    }
-
-    // ── Axis titles ───────────────────────────────────────────────
-    // X-axis title:  t  (s)
+    // Axis titles
     drawMixedText(
       ctx,
-      padL + (W - padL - padR) / 2,
-      H - 10,
+      padL + plotW / 2,
+      H - 6,
       [{ text: 't', italic: true }, { text: ' (s)' }],
-      { fontSize: fs, color: '#334155', align: 'center' }
+      {
+        fontSize: fs,
+        color: theme.ink,
+        align: 'center',
+        baseline: 'bottom',
+        halo: theme.halo,
+        adaptDark: true,
+      }
     );
 
-    // Y-axis title:  x  (m)  — rotated
     ctx.save();
-    ctx.translate(14, padT + chartH / 2);
+    ctx.translate(15, padT + plotH / 2);
     ctx.rotate(-Math.PI / 2);
     drawMixedText(
       ctx,
-      0, 0,
+      0,
+      0,
       [{ text: 'x', italic: true }, { text: ' (m)' }],
-      { fontSize: fs, color: '#334155', align: 'center' }
+      {
+        fontSize: fs,
+        color: theme.ink,
+        align: 'center',
+        baseline: 'middle',
+        halo: theme.halo,
+        adaptDark: true,
+      }
     );
     ctx.restore();
 
-    // ── Position curve ────────────────────────────────────────────
-    ctx.strokeStyle = resolveColor('var(--color-gravity)');
-    ctx.lineWidth = 3;
+    // Clip curves and lines strictly inside the plot box so secants/tangents never spill over labels
+    ctx.save();
     ctx.beginPath();
-    for (let t = 0; t <= tMax; t += 0.02) {
+    ctx.rect(padL, padT, plotW, plotH);
+    ctx.clip();
+
+    // 1. Position curve x(t)
+    const curveColor = resolveColor('var(--color-gravity)', true);
+    ctx.strokeStyle = curveColor;
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    const steps = 200;
+    for (let i = 0; i <= steps; i++) {
+      const t = (i / steps) * tMax;
       const px = mapT(t);
-      const py = mapX(x_of_t(t));
-      if (t === 0) ctx.moveTo(px, py);
+      const py = mapX(xOfT(t));
+      if (i === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     }
     ctx.stroke();
 
-    // ── Secant ────────────────────────────────────────────────────
     const t2 = params.t1 + params.dt;
-    const x1 = x_of_t(params.t1);
-    const x2 = x_of_t(t2);
-    const secantSlope = params.dt !== 0 ? (x2 - x1) / params.dt : 0;
-    const drawSecant = (t: number) => x1 + secantSlope * (t - params.t1);
+    const x1 = xOfT(params.t1);
+    const x2 = xOfT(t2);
+    const secantSlope = params.dt > 1e-6 ? (x2 - x1) / params.dt : vOfT(params.t1);
+    const tangentSlope = vOfT(params.t1);
+    const secColor = theme.isDark ? '#7dd3fc' : '#0284c7';
+    const tanColor = resolveColor('var(--color-vel)', true);
 
-    ctx.strokeStyle = '#0284c7';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([6, 5]);
-    ctx.beginPath();
-    ctx.moveTo(mapT(tMin), mapX(drawSecant(tMin)));
-    ctx.lineTo(mapT(tMax), mapX(drawSecant(tMax)));
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // ── Tangent ───────────────────────────────────────────────────
-    const tangentSlope = v_of_t(params.t1);
-    const drawTangent = (t: number) => x1 + tangentSlope * (t - params.t1);
-
-    ctx.strokeStyle = resolveColor('var(--color-vel)');
+    // 2. Tangent line at t1 (drawn first so dashed secant remains visible as it rotates onto it)
+    const tanY = (t: number) => x1 + tangentSlope * (t - params.t1);
+    ctx.strokeStyle = tanColor;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.moveTo(mapT(tMin), mapX(drawTangent(tMin)));
-    ctx.lineTo(mapT(tMax), mapX(drawTangent(tMax)));
+    ctx.moveTo(mapT(tMin), mapX(tanY(tMin)));
+    ctx.lineTo(mapT(tMax), mapX(tanY(tMax)));
     ctx.stroke();
 
-    // ── Δt / Δx triangle on the secant ───────────────────────────
+    // 3. Secant line through (t1, x1) and (t2, x2)
+    const secY = (t: number) => x1 + secantSlope * (t - params.t1);
+    ctx.strokeStyle = secColor;
+    ctx.lineWidth = 2.1;
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath();
+    ctx.moveTo(mapT(tMin), mapX(secY(tMin)));
+    ctx.lineTo(mapT(tMax), mapX(secY(tMax)));
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 4. Rise-over-run Δt / Δx right triangle (labels shown only when triangle legs aren't cramped)
     const ptA = { x: mapT(params.t1), y: mapX(x1) };
-    const ptB = { x: mapT(t2),        y: mapX(x1) };
-    const ptC = { x: mapT(t2),        y: mapX(x2) };
+    const ptB = { x: mapT(t2), y: mapX(x1) };
+    const ptC = { x: mapT(t2), y: mapX(x2) };
+    const legW = Math.abs(ptB.x - ptA.x);
+    const legH = Math.abs(ptC.y - ptB.y);
+    const xGoesUp = x2 >= x1;
 
-    // Make sure A is to the left of B
-    const triDir = t2 > params.t1 ? 1 : -1;
-    const xGoesUp = x2 > x1;
+    if (legW > 6) {
+      ctx.strokeStyle = secColor;
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(ptA.x, ptA.y);
+      ctx.lineTo(ptB.x, ptB.y);
+      ctx.lineTo(ptC.x, ptC.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
 
-    ctx.strokeStyle = '#0284c7';
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([3, 3]);
-    ctx.beginPath();
-    ctx.moveTo(ptA.x, ptA.y);
-    ctx.lineTo(ptB.x, ptB.y);
-    ctx.lineTo(ptC.x, ptC.y);
-    ctx.stroke();
-    ctx.setLineDash([]);
+      if (legW > 18 && legH > 18) {
+        const box = 7;
+        const byDir = xGoesUp ? -1 : 1; // ptC.y is smaller when x2 > x1
+        ctx.beginPath();
+        ctx.moveTo(ptB.x - box, ptB.y);
+        ctx.lineTo(ptB.x - box, ptB.y + byDir * box);
+        ctx.lineTo(ptB.x, ptB.y + byDir * box);
+        ctx.stroke();
+      }
 
-    // Right-angle marker at ptB
-    const box = 8;
-    const bxDir = triDir > 0 ? -1 : 1;
-    const byDir = xGoesUp ? 1 : -1;
-    ctx.strokeStyle = '#0284c7';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(ptB.x + bxDir * box, ptB.y);
-    ctx.lineTo(ptB.x + bxDir * box, ptB.y + byDir * box);
-    ctx.lineTo(ptB.x, ptB.y + byDir * box);
-    ctx.stroke();
+      if (legW >= 34) {
+        const dtY = ptA.y + (xGoesUp ? 16 * s : -14 * s);
+        drawMixedText(
+          ctx,
+          (ptA.x + ptB.x) / 2,
+          clamp(dtY, padT + 14, padT + plotH - 12),
+          [{ text: 'Δ' }, { text: 't', italic: true }],
+          {
+            fontSize: Math.round(14.5 * s),
+            color: secColor,
+            align: 'center',
+            baseline: 'middle',
+            halo: theme.halo,
+            adaptDark: true,
+          }
+        );
+      }
 
-    // Δt label — centred on the horizontal leg, offset below (or above based on direction)
-    const dtLabelY = ptA.y + (xGoesUp ? 22 : -14);
-    drawMixedText(
-      ctx,
-      (ptA.x + ptB.x) / 2, dtLabelY,
-      [{ text: 'Δ' }, { text: 't', italic: true }],
-      { fontSize: fs, color: '#0284c7', align: 'center', halo: true }
-    );
-
-    // Δx label — centred on the vertical leg, offset to the right (or left)
-    const dxLabelX = ptB.x + (triDir > 0 ? 24 : -24);
-    drawMixedText(
-      ctx,
-      dxLabelX, (ptB.y + ptC.y) / 2,
-      [{ text: 'Δ' }, { text: 'x', italic: true }],
-      { fontSize: fs, color: '#0284c7', align: triDir > 0 ? 'left' : 'right', halo: true }
-    );
-
-    // ── Drop lines from t₁ and t₂ ─────────────────────────────────
-    ctx.strokeStyle = '#475569';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([3, 4]);
-    ctx.beginPath(); ctx.moveTo(mapT(params.t1), H - padB); ctx.lineTo(mapT(params.t1), mapX(x1)); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(mapT(t2), H - padB); ctx.lineTo(mapT(t2), mapX(x2)); ctx.stroke();
-    ctx.setLineDash([]);
-
-    // ── Points ────────────────────────────────────────────────────
-    const pointPairs = [
-      { t: params.t1, x: x1, num: '1' },
-      { t: t2,        x: x2, num: '2' },
-    ];
-    for (const { t, x, num } of pointPairs) {
-      const px = mapT(t);
-      const py = mapX(x);
-      ctx.fillStyle = '#1e293b';
-      ctx.beginPath(); ctx.arc(px, py, 6, 0, 2 * Math.PI); ctx.fill();
-
-      // Label: t₁ or t₂ — offset above and to the right
-      const labelX = px + 12;
-      const labelY = py - 12;
-      drawMixedText(
-        ctx,
-        labelX, labelY,
-        [{ text: 't', italic: true }, { text: num, subscript: true }],
-        { fontSize: fs, color: '#1e293b', align: 'left', halo: true }
-      );
+      if (legH >= 28 && ptB.x + 34 < padL + plotW) {
+        drawMixedText(
+          ctx,
+          ptB.x + 10 * s,
+          (ptB.y + ptC.y) / 2,
+          [{ text: 'Δ' }, { text: 'x', italic: true }],
+          {
+            fontSize: Math.round(14.5 * s),
+            color: secColor,
+            align: 'left',
+            baseline: 'middle',
+            halo: theme.halo,
+            adaptDark: true,
+          }
+        );
+      }
     }
 
-  }, [params, fontsReady, stageGen]);
+    // Drop lines to time axis
+    ctx.strokeStyle = theme.axis;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 4]);
+    ctx.beginPath();
+    ctx.moveTo(ptA.x, padT + plotH);
+    ctx.lineTo(ptA.x, ptA.y);
+    if (legW > 8) {
+      ctx.moveTo(ptC.x, padT + plotH);
+      ctx.lineTo(ptC.x, ptC.y);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
 
-  const secantSlope = params.dt !== 0
-    ? (x_of_t(params.t1 + params.dt) - x_of_t(params.t1)) / params.dt
-    : 0;
-  const tangentSlope = v_of_t(params.t1);
-  const convergencePct = tangentSlope !== 0
-    ? (1 - Math.abs(secantSlope - tangentSlope) / Math.abs(tangentSlope)) * 100
-    : 100;
+    // 5. Draggable Anchor Points t1 & t2 with Non-Colliding Labels
+    const active = activeHandle ?? hoverHandle;
+    const r1 = (active === 't1' ? 7.5 : 6) * Math.min(s, 1.15);
+    const r2 = (active === 't2' ? 7.5 : 6) * Math.min(s, 1.15);
 
+    ctx.fillStyle = tanColor;
+    ctx.beginPath();
+    ctx.arc(ptA.x, ptA.y, r1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = theme.paper;
+    ctx.lineWidth = 2;
+    ctx.stroke();
 
+    ctx.fillStyle = secColor;
+    ctx.beginPath();
+    ctx.arc(ptC.x, ptC.y, r2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = theme.paper;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Place t1 to the upper-left of ptA and t2 to the opposite quadrant of ptC so they never collide as dt -> 0
+    const t1X = clamp(ptA.x - 10 * s, padL + 22, padL + plotW - 22);
+    const t1Y = clamp(ptA.y - 14 * s, padT + 16, padT + plotH - 16);
+    drawMixedText(
+      ctx,
+      t1X,
+      t1Y,
+      [{ text: 't', italic: true }, { text: '1', subscript: true }],
+      {
+        fontSize: fs,
+        color: tanColor,
+        align: 'right',
+        baseline: 'bottom',
+        halo: theme.halo,
+        adaptDark: true,
+      }
+    );
+
+    const closePoints = Math.hypot(ptC.x - ptA.x, ptC.y - ptA.y) < 34 * s;
+    const t2X = clamp(ptC.x + 11 * s, padL + 22, padL + plotW - 24);
+    const t2Y = clamp(
+      closePoints ? ptC.y + 16 * s : ptC.y - 12 * s,
+      padT + 16,
+      padT + plotH - 16
+    );
+    drawMixedText(
+      ctx,
+      t2X,
+      t2Y,
+      [{ text: 't', italic: true }, { text: '2', subscript: true }],
+      {
+        fontSize: fs,
+        color: secColor,
+        align: 'left',
+        baseline: closePoints ? 'top' : 'bottom',
+        halo: theme.halo,
+        adaptDark: true,
+      }
+    );
+
+    ctx.restore();
+  }, [activeHandle, fontsReady, hoverHandle, params, stageGen, themeRevision, vOfT, xOfT]);
+
+  const secantSlope =
+    params.dt > 1e-6 ? (xOfT(params.t1 + params.dt) - xOfT(params.t1)) / params.dt : vOfT(params.t1);
+  const tangentSlope = vOfT(params.t1);
+  const slopeErr = Math.abs(secantSlope - tangentSlope);
+  // Smooth, singularity-free denominator so v(t1) = 0 at a turnaround never falsely reports 100%
+  const refSlope = Math.max(Math.abs(tangentSlope), Math.abs(params.a) * 0.5 * params.tMax, 1.0);
+  const convergencePct = clamp((1 - slopeErr / refSlope) * 100, 0, 100);
 
   return (
     <SimulationLayout
       title="Instantaneous Velocity via Tangent"
-      description="1D Kinematics — The geometric relationship between secant lines, tangent lines, and limits."
+      description="Drag t₁ or t₂ along x(t) (or shrink Δt) to watch the secant slope approach the tangent slope."
       slug="instantaneous-velocity"
       shareParams={params as unknown as Record<string, unknown>}
       challengeContent={challengeContent}
-
+      actionsContent={
+        <button type="button" className="secondary" onClick={reset}>
+          Reset
+        </button>
+      }
       canvasContent={
         <>
-          <div style={{ padding: '10px 16px', borderBottom: '1px solid var(--border-color)', display: 'flex', gap: '16px', fontSize: '13px', background: '#f8fafc', flexWrap: 'wrap', alignItems: 'center' }}>
-            <span style={{ color: 'var(--color-gravity)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
-              <svg width="28" height="10"><path d="M0 5 Q7 0 14 5 Q21 10 28 5" stroke="var(--color-gravity)" strokeWidth="2.5" fill="none" /></svg>
+          <div className="sim-canvas-legend">
+            <span className="sim-legend-item" style={{ color: 'var(--color-gravity)' }}>
+              <span className="sim-legend-swatch" aria-hidden="true" />
               Position <InlineMath math="x(t)" />
             </span>
-            <span style={{ color: '#0284c7', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
-              <svg width="28" height="10"><line x1="0" y1="5" x2="28" y2="5" stroke="#0284c7" strokeWidth="2" strokeDasharray="5,4" /></svg>
-              Secant (avg vel)
+            <span className="sim-legend-item" style={{ color: 'var(--color-force-app)' }}>
+              <span className="sim-legend-swatch" aria-hidden="true" />
+              Secant <InlineMath math="\Delta x/\Delta t" />
             </span>
-            <span style={{ color: 'var(--color-vel)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
-              <svg width="28" height="10"><line x1="0" y1="5" x2="28" y2="5" stroke="var(--color-vel)" strokeWidth="2.5" /></svg>
-              Tangent at <InlineMath math="t_1" />
-            </span>
-            <span style={{ color: '#1e293b', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 5 }}>
-              <svg width="12" height="12"><circle cx="6" cy="6" r="5" fill="#1e293b" /></svg>
-              Points
+            <span className="sim-legend-item" style={{ color: 'var(--color-vel)' }}>
+              <span className="sim-legend-swatch" aria-hidden="true" />
+              Tangent <InlineMath math="v(t_1)" />
             </span>
           </div>
-          <div className="sim-stage" style={{ ['--sim-stage-h' as string]: '420px' }}>
-            <canvas ref={canvasRef} style={{ display: 'block', width: '100%', height: '100%' }} />
+
+          <div className="sim-stage" style={{ ['--sim-stage-h' as string]: '424px' }}>
+            <canvas
+              ref={canvasRef}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerUp}
+              style={{
+                display: 'block',
+                width: '100%',
+                height: '100%',
+                cursor: activeHandle ? 'grabbing' : hoverHandle ? 'grab' : 'default',
+                touchAction: 'none',
+              }}
+            />
+          </div>
+
+          <div className="sim-canvas-footer">
+            <span>
+              Secant <InlineMath math="\Delta x/\Delta t" /> ={' '}
+              <strong style={{ color: 'var(--color-force-app)' }}>{secantSlope.toFixed(2)} m/s</strong>
+            </span>
+            <span>
+              Tangent <InlineMath math="v(t_1)" /> ={' '}
+              <strong style={{ color: 'var(--color-vel)' }}>{tangentSlope.toFixed(2)} m/s</strong>
+            </span>
+            <span style={{ marginLeft: 'auto' }}>
+              Convergence: <strong>{convergencePct.toFixed(1)}%</strong>
+            </span>
           </div>
         </>
       }
-
       theoryContent={
-        <div style={{ padding: '16px', fontSize: '15px', lineHeight: '1.6' }}>
+        <div style={{ padding: '12px 4px 4px', fontSize: '15px', lineHeight: '1.6' }}>
           <p>
-            Average velocity over a time interval <InlineMath math="\Delta t" /> is given by the slope of the <strong>secant line</strong> between two points on the position-time graph:
+            Average velocity over <InlineMath math="[t_1, t_1 + \Delta t]" /> equals the slope of
+            the dashed secant line connecting the two points on <InlineMath math="x(t)" />:
           </p>
           <BlockMath math="v_{\text{avg}} = \frac{\Delta x}{\Delta t} = \frac{x(t_1 + \Delta t) - x(t_1)}{\Delta t}" />
           <p>
-            As the time interval shrinks to zero, this secant line approaches the <strong>tangent line</strong> at <InlineMath math="t_1" />.
-            The slope of this tangent line is the instantaneous velocity:
+            As <InlineMath math="\Delta t \to 0" />, point <InlineMath math="t_2" /> slides onto{' '}
+            <InlineMath math="t_1" /> and the blue secant rotates onto the green tangent line whose
+            slope is the instantaneous velocity:
           </p>
-          <BlockMath math="v = \lim_{\Delta t \to 0} \frac{\Delta x}{\Delta t} = \frac{dx}{dt}" />
-          <p>
-            <strong>Interactive:</strong> Decrease <InlineMath math="\Delta t" /> and watch the blue secant converge onto the pink tangent. The <strong>Δ<em>t</em>–Δ<em>x</em> triangle</strong> shows the rise-over-run of the secant.
-          </p>
+          <BlockMath math="v(t_1) = \lim_{\Delta t \to 0} \frac{\Delta x}{\Delta t} = \left.\frac{\mathrm{d}x}{\mathrm{d}t}\right|_{t_1}" />
         </div>
       }
-
       controlsContent={
         <>
-          <ControlRow label={<><InlineMath math="x_0" /> (m)</>}           name="x0"   min="-20"  max="20"  step="0.1"  value={params.x0} onChange={handleChange} />
-          <ControlRow label={<><InlineMath math="v_0" /> (m/s)</>}         name="v0"   min="-10"  max="10"  step="0.1"  value={params.v0} onChange={handleChange} />
-          <ControlRow label={<><InlineMath math="a" /> (m/s²)</>}          name="a"    min="-5"   max="5"   step="0.1"  value={params.a} onChange={handleChange} />
-          <ControlRow label={<><InlineMath math="t_1" /> (s)</>}           name="t1"   min="0"    max="20"  step="0.05" value={params.t1} onChange={handleChange} />
-          <ControlRow label={<><InlineMath math="\Delta t" /> (s)</>}      name="dt"   min="0.01" max="10"  step="0.01" value={params.dt} onChange={handleChange} />
-          <ControlRow label={<><InlineMath math="t_{\text{max}}" /> (s)</> } name="tMax" min="1"    max="30"  step="0.5"  value={params.tMax} onChange={handleChange} />
-        </>
-      }
-
-      metricsContent={
-        <>
-          <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '8px', borderBottom: '1px solid var(--border-color)', marginBottom: '8px' }}>
-            <span className="text-muted">Secant slope <InlineMath math="\Delta x / \Delta t" /></span>
-            <span style={{ fontWeight: 600, color: '#0284c7' }}>{secantSlope.toFixed(3)} m/s</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '8px', borderBottom: '1px solid var(--border-color)', marginBottom: '8px' }}>
-            <span className="text-muted">Instant vel <InlineMath math="v(t_1)" /></span>
-            <span style={{ fontWeight: 600, color: 'var(--color-vel)' }}>{tangentSlope.toFixed(3)} m/s</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '8px', borderBottom: '1px solid var(--border-color)', marginBottom: '8px' }}>
-            <span className="text-muted"><InlineMath math="x(t_1)" /></span>
-            <span style={{ fontWeight: 600 }}>{x_of_t(params.t1).toFixed(3)} m</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span className="text-muted">Convergence</span>
-            <span style={{
-              fontWeight: 700,
-              fontSize: '13px',
-              padding: '2px 10px',
-              borderRadius: 99,
-              background: convergencePct > 99 ? '#dcfce7' : convergencePct > 90 ? '#fef9c3' : '#fee2e2',
-              color:      convergencePct > 99 ? '#166534' : convergencePct > 90 ? '#854d0e' : '#991b1b',
-            }}>
-              {Math.max(0, convergencePct).toFixed(1)}%
-            </span>
-          </div>
+          <ControlRow
+            label={
+              <>
+                Initial <InlineMath math="x_0" /> (m)
+              </>
+            }
+            name="x0"
+            min="-20"
+            max="20"
+            step="0.5"
+            value={params.x0}
+            onChange={handleChange}
+            onReset={() => setParams((p) => sanitize({ ...p, x0: DEFAULT_PARAMS.x0 }))}
+          />
+          <ControlRow
+            label={
+              <>
+                Initial <InlineMath math="v_0" /> (m/s)
+              </>
+            }
+            name="v0"
+            min="-10"
+            max="10"
+            step="0.2"
+            value={params.v0}
+            onChange={handleChange}
+            onReset={() => setParams((p) => sanitize({ ...p, v0: DEFAULT_PARAMS.v0 }))}
+          />
+          <ControlRow
+            label={
+              <>
+                Accel <InlineMath math="a" /> (m/s²)
+              </>
+            }
+            name="a"
+            min="-5"
+            max="5"
+            step="0.1"
+            value={params.a}
+            onChange={handleChange}
+            onReset={() => setParams((p) => sanitize({ ...p, a: DEFAULT_PARAMS.a }))}
+          />
+          <ControlRow
+            label={
+              <>
+                Point <InlineMath math="t_1" /> (s)
+              </>
+            }
+            name="t1"
+            min="0"
+            max={(params.tMax - 0.1).toFixed(1)}
+            step="0.05"
+            value={params.t1}
+            onChange={handleChange}
+            onReset={() => setParams((p) => sanitize({ ...p, t1: DEFAULT_PARAMS.t1 }))}
+          />
+          <ControlRow
+            label={
+              <>
+                Interval <InlineMath math="\Delta t" /> (s)
+              </>
+            }
+            name="dt"
+            min="0.02"
+            max={Math.max(0.1, params.tMax - params.t1).toFixed(2)}
+            step="0.02"
+            value={params.dt}
+            onChange={handleChange}
+            onReset={() => setParams((p) => sanitize({ ...p, dt: DEFAULT_PARAMS.dt }))}
+          />
         </>
       }
     />
   );
 }
 
-const ControlRow = ({ label, name, min, max, step, value, onChange }: {
+const ControlRow = ({
+  label,
+  name,
+  min,
+  max,
+  step,
+  value,
+  onChange,
+  onReset,
+}: {
   label: React.ReactNode;
   name: string;
   min: string;
@@ -389,12 +667,40 @@ const ControlRow = ({ label, name, min, max, step, value, onChange }: {
   step: string;
   value: number;
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onReset?: () => void;
 }) => (
-  <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr 70px', gap: '10px', alignItems: 'center', marginBottom: '8px' }}>
-    <label style={{ fontSize: '13px', fontWeight: 500 }}>{label}</label>
-    <input type="range" name={name} min={min} max={max} step={step}
-      value={value} onChange={onChange} />
-    <input type="number" name={name} value={value}
-      onChange={onChange} style={{ fontSize: '13px', padding: '4px 6px' }} />
+  <div className="sim-control-row">
+    <label htmlFor={`iv-${name}`}>{label}</label>
+    <input
+      id={`iv-${name}`}
+      type="range"
+      name={name}
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      onChange={onChange}
+    />
+    <input
+      type="number"
+      name={name}
+      min={min}
+      max={max}
+      step={step}
+      value={Number(value.toFixed(2))}
+      aria-label={`${name} numeric value`}
+      onChange={onChange}
+    />
+    {onReset && (
+      <button
+        type="button"
+        className="sim-param-reset"
+        onClick={onReset}
+        title="Reset parameter to default"
+        aria-label={`Reset ${name}`}
+      >
+        ↺
+      </button>
+    )}
   </div>
 );

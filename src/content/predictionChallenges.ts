@@ -20,75 +20,75 @@ export const predictionChallenges: Record<string, PredictionChallenge[]> = {
     {
       id: 'cart-double-hanging-mass',
       simSlug: 'newtons-second-law-cart',
-      topicTitle: "System Mass & Acceleration",
+      topicTitle: 'System Mass & Acceleration',
       question:
-        'If you double the hanging mass (from $m_h = 0.5\\text{ kg}$ to $1.0\\text{ kg}$) while keeping cart mass $m_c = 2.0\\text{ kg}$ constant, what happens to acceleration $a$?',
+        'If you double the hanging mass (from $m_h = 0.5\\text{ kg}$ to $1.0\\text{ kg}$) while keeping cart mass $m_c = 2.0\\text{ kg}$ fixed, what happens to acceleration $a$?',
       options: [
         {
           id: 'A',
           label: 'Acceleration doubles ($2\\times$)',
           isCorrect: false,
           explanation:
-            'Common Misconception: $a = \\frac{m_h g}{m_c + m_h}$. Doubling $m_h$ increases the driving force, but it ALSO increases total system inertia from $2.5\\text{ kg}$ to $3.0\\text{ kg}$. Therefore, $a$ increases by less than $2\\times$.',
+            'For the coupled system, $a = \\frac{m_h g}{m_c + m_h}$. Doubling $m_h$ doubles the driving weight $m_h g$, yet also raises total system mass from $2.5\\text{ kg}$ to $3.0\\text{ kg}$, so $a$ increases by less than $2\\times$.',
         },
         {
           id: 'B',
-          label: 'Acceleration increases, but by less than $2\\times$',
+          label: 'Acceleration increases, by less than $2\\times$',
           isCorrect: true,
           explanation:
-            'Correct! By Newton\'s 2nd Law for the system, $a = \\frac{m_h g}{m_c + m_h}$. When $m_h$ rises from $0.5$ to $1.0\\text{ kg}$, $a$ goes from $1.96\\text{ m/s}^2$ to $3.27\\text{ m/s}^2$ (a factor of $1.67\\times$, not $2\\times$).',
+            'From $a = \\frac{m_h g}{m_c + m_h}$, raising $m_h$ from $0.5\\text{ kg}$ to $1.0\\text{ kg}$ takes $a$ from $1.96\\text{ m/s}^2$ to $3.27\\text{ m/s}^2$ — a factor of $\\frac{5}{3} \\approx 1.67\\times$ rather than $2\\times$.',
         },
         {
           id: 'C',
           label: 'Acceleration remains unchanged',
           isCorrect: false,
           explanation:
-            'The accelerating net force is provided by the weight of the hanging mass ($m_h g$). Increasing $m_h$ directly increases the driving force.',
+            'The external driving force along the motion is $m_h g$, so increasing $m_h$ increases the acceleration.',
         },
         {
           id: 'D',
-          label: 'Acceleration decreases because the system is heavier',
+          label: 'Acceleration decreases because total mass is larger',
           isCorrect: false,
           explanation:
-            'Although total inertia increases, the pulling force $m_h g$ increases by an even greater ratio, so acceleration must increase.',
+            'Total inertia rises from $2.5\\text{ kg}$ to $3.0\\text{ kg}$ ($1.2\\times$), while the driving force $m_h g$ doubles ($2.0\\times$), so $a$ increases.',
         },
       ],
       testSetup: { mCart: 2.0, mHanger: 1.0, frictionEnabled: false },
       observePrompt:
-        'Observe the acceleration readout: $a = 3.27\\text{ m/s}^2$, strictly less than $2 \\times 1.96 = 3.92\\text{ m/s}^2$.',
+        'Compare the acceleration readout $a = 3.27\\text{ m/s}^2$ against $2 \\times 1.96 = 3.92\\text{ m/s}^2$.',
     },
     {
       id: 'cart-tension-vs-weight',
       simSlug: 'newtons-second-law-cart',
-      topicTitle: "String Tension vs Weight",
+      topicTitle: 'String Tension vs Hanging Weight',
       question:
-        'When the cart accelerates freely to the right without friction, is the string tension $T$ equal to, greater than, or less than the hanging weight $m_h g$?',
+        'While the cart accelerates to the right without friction, how does string tension $T$ compare to the hanging weight $m_h g$?',
       options: [
         {
           id: 'A',
-          label: '$T = m_h g$ because the string holds the hanging mass',
+          label: '$T = m_h g$ because the string supports the hanging mass',
           isCorrect: false,
           explanation:
-            'If $T = m_h g$, the net vertical force on the hanging mass would be zero ($\\Sigma F_y = m_h g - T = 0$), so the hanger could never accelerate downward!',
+            'If $T = m_h g$, the net vertical force on the hanger is $\\Sigma F_y = m_h g - T = 0$, which only holds when $a = 0$.',
         },
         {
           id: 'B',
           label: '$T < m_h g$ because the hanging mass accelerates downward',
           isCorrect: true,
           explanation:
-            'Correct! Applying $\\Sigma F_y = m_h g - T = m_h a$ gives $T = m_h(g - a) < m_h g$. String tension only equals $m_h g$ in static equilibrium ($a = 0$).',
+            'Writing $\\Sigma F_{\\text{down}} = m_h g - T = m_h a$ gives $T = m_h(g - a) < m_h g$ whenever $a > 0$. Tension equals $m_h g$ only at rest or constant velocity.',
         },
         {
           id: 'C',
           label: '$T > m_h g$ to pull the cart forward',
           isCorrect: false,
           explanation:
-            'If $T > m_h g$, the hanging mass would experience an upward net force and accelerate upwards!',
+            'If $T > m_h g$, the net force on the hanging mass would point upward and accelerate the hanger upward.',
         },
       ],
       testSetup: { mCart: 2.0, mHanger: 0.5, frictionEnabled: false },
       observePrompt:
-        'Notice $m_h g = 4.90\\text{ N}$, while the tension telemetry shows $T = 3.92\\text{ N} < 4.90\\text{ N}$.',
+        'Compare $m_h g = 4.90\\text{ N}$ against the tension readout $T = 3.92\\text{ N}$ and the hanger free-body arrows.',
     },
   ],
 
@@ -96,75 +96,75 @@ export const predictionChallenges: Record<string, PredictionChallenge[]> = {
     {
       id: 'friction-static-magnitude',
       simSlug: 'friction',
-      topicTitle: "Static Friction Magnitude",
+      topicTitle: 'Static Friction Below Breakaway',
       question:
-        'A block ($m = 2.0\\text{ kg}$) with $\\mu_s = 0.50$ and $\\mu_k = 0.30$ is subjected to a push $F_{\\text{app}} = 4.0\\text{ N}$. What is the friction force $f$?',
+        'A $2.0\\text{ kg}$ block ($\\mu_s = 0.50$, $\\mu_k = 0.30$) rests on a horizontal floor under an applied push $F_{\\text{app}} = 4.0\\text{ N}$. What is the friction force $f$?',
       options: [
         {
           id: 'A',
           label: '$f = 9.8\\text{ N}$ (equal to $\\mu_s N$)',
           isCorrect: false,
           explanation:
-            'Common Misconception: The formula $f_{s,\\text{max}} = \\mu_s N$ gives the MAXIMUM threshold before slipping, not the actual force. If friction were $9.8\\text{ N}$, pushing with $4\\text{ N}$ would cause the block to accelerate backwards!',
+            '$f_{s,\\max} = \\mu_s N = 9.8\\text{ N}$ is the slip ceiling, not the force at every push. A $9.8\\text{ N}$ leftward force against a $4.0\\text{ N}$ push would accelerate a resting block backward.',
         },
         {
           id: 'B',
-          label: '$f = 4.0\\text{ N}$ (exactly balances $F_{\\text{app}}$)',
+          label: '$f = 4.0\\text{ N}$ (matches $F_{\\text{app}}$)',
           isCorrect: true,
           explanation:
-            'Correct! Static friction is an adaptive constraint force: $f_s \\le \\mu_s N$. Since $F_{\\text{app}} = 4.0\\text{ N} < f_{s,\\text{max}} = 9.8\\text{ N}$, the block remains in static equilibrium with $f_s = F_{\\text{app}} = 4.0\\text{ N}$.',
+            'Static friction is a constraint force satisfying $f_s \\le \\mu_s N$. Since $F_{\\text{app}} = 4.0\\text{ N} < f_{s,\\max} = 9.8\\text{ N}$, the block stays at rest with $f_s = F_{\\text{app}} = 4.0\\text{ N}$.',
         },
         {
           id: 'C',
           label: '$f = 5.88\\text{ N}$ (equal to $\\mu_k N$)',
           isCorrect: false,
           explanation:
-            'Kinetic friction only acts when there is relative sliding motion between the surfaces. Since $F_{\\text{app}} < f_{s,\\text{max}}$, the block has not moved.',
+            'Kinetic friction acts only once the surfaces slide relative to one another. Below $f_{s,\\max}$, the block remains at rest.',
         },
         {
           id: 'D',
-          label: '$f = 0\\text{ N}$ because the block has not moved yet',
+          label: '$f = 0\\text{ N}$ because the block is at rest',
           isCorrect: false,
           explanation:
-            'If friction were zero, any non-zero push $F_{\\text{app}}$ would instantly accelerate the block.',
+            'With $f = 0\\text{ N}$, a $4.0\\text{ N}$ horizontal push would give $a = 2.0\\text{ m/s}^2$ immediately.',
         },
       ],
       testSetup: { mass: 2.0, mu_s: 0.5, mu_k: 0.3, F_app: 4.0 },
       observePrompt:
-        'Notice $f = 4.00\\text{ N} = F_{\\text{app}}$, keeping net force $\\Sigma F = 0$ and $a = 0\\text{ m/s}^2$.',
+        'Check the horizontal arrows and Live Dynamics: $f = 4.00\\text{ N}$ balances $F_{\\text{app}}$, keeping $\\Sigma F_x = 0$ and $a = 0\\text{ m/s}^2$.',
     },
     {
       id: 'friction-kinetic-drop',
       simSlug: 'friction',
-      topicTitle: "Slip Transition & Kinetic Drop",
+      topicTitle: 'Slip Threshold & Kinetic Drop',
       question:
-        'If $F_{\\text{app}}$ increases to $11.0\\text{ N}$ (exceeding $f_{s,\\text{max}} = 9.8\\text{ N}$), what happens to the friction force $f$ once the block begins sliding?',
+        'If $F_{\\text{app}}$ is raised to $11.0\\text{ N}$ (above $f_{s,\\max} = 9.8\\text{ N}$), what happens to friction $f$ once sliding starts?',
       options: [
         {
           id: 'A',
-          label: 'Friction drops abruptly to kinetic friction $f_k = \\mu_k N = 5.88\\text{ N}$',
+          label: 'It drops to kinetic friction $f_k = \\mu_k N = 5.88\\text{ N}$',
           isCorrect: true,
           explanation:
-            'Correct! Once static microscopic interlocking bonds break, the coefficient drops to $\\mu_k = 0.30$. Friction drops discontinuously to $f_k = 5.88\\text{ N}$, resulting in net force $\\Sigma F = 11.0 - 5.88 = 5.12\\text{ N}$ and constant acceleration.',
+            'Once sliding begins, kinetic friction governs contact: $f_k = \\mu_k m g = 0.30 \\times 19.6 = 5.88\\text{ N}$, leaving a net forward force $\\Sigma F_x = 11.0 - 5.88 = 5.12\\text{ N}$.',
         },
         {
           id: 'B',
-          label: 'Friction stays at $9.8\\text{ N}$',
+          label: 'It remains at the static ceiling $9.8\\text{ N}$',
           isCorrect: false,
           explanation:
-            'Static friction ceases the instant macroscopic sliding begins; kinetic friction governs sliding contact.',
+            '$f_{s,\\max}$ marks the onset of slip; sliding surfaces experience $\\mu_k N$ rather than $\\mu_s N$.',
         },
         {
           id: 'C',
-          label: 'Friction increases to balance $11.0\\text{ N}$',
+          label: 'It rises to $11.0\\text{ N}$ to match the push',
           isCorrect: false,
           explanation:
-            'Static friction cannot exceed $f_{s,\\text{max}} = 9.8\\text{ N}$. Once exceeded, equilibrium is broken.',
+            'Static friction cannot exceed $f_{s,\\max} = 9.8\\text{ N}$, so equilibrium fails above that threshold.',
         },
       ],
       testSetup: { mass: 2.0, mu_s: 0.5, mu_k: 0.3, F_app: 11.0 },
       observePrompt:
-        'Look at the $f \\text{ vs } F_{\\text{app}}$ chart: notice the drop from the static peak to the constant kinetic plateau at $5.88\\text{ N}$.',
+        'Check the $f$ vs $F_{\\text{app}}$ graph: past the $9.8\\text{ N}$ peak, the operating point sits on the horizontal kinetic line at $5.88\\text{ N}$.',
     },
   ],
 
@@ -172,35 +172,35 @@ export const predictionChallenges: Record<string, PredictionChallenge[]> = {
     {
       id: 'third-law-mass-disparity',
       simSlug: 'newtons-third-law',
-      topicTitle: "Third-Law Action-Reaction Pairs",
+      topicTitle: 'Contact Force Pair Between Unequal Masses',
       question:
-        'A heavy block $m_1 = 5.0\\text{ kg}$ pushes a light block $m_2 = 1.0\\text{ kg}$ across a frictionless surface with $F_{\\text{app}} = 12.0\\text{ N}$. How do the contact forces $|F_{1 \\to 2}|$ and $|F_{2 \\to 1}|$ compare?',
+        'Block 1 ($m_1 = 5.0\\text{ kg}$) pushes Block 2 ($m_2 = 1.0\\text{ kg}$) across a frictionless floor under an external push $F_{\\text{app}} = 12.0\\text{ N}$ on Block 1. How do $|\\vec{F}_{12}|$ and $|\\vec{F}_{21}|$ compare?',
       options: [
         {
           id: 'A',
-          label: '$|F_{1 \\to 2}| > |F_{2 \\to 1}|$ because block 1 is heavier and doing the pushing',
+          label: '$|\\vec{F}_{12}| > |\\vec{F}_{21}|$ because Block 1 is heavier and driven directly',
           isCorrect: false,
           explanation:
-            'Classic Misconception: Students often equate exertion or greater mass with greater interaction force. By Newton\'s 3rd Law, the contact force is mutually shared equally!',
+            'Mass ratio sets how $F_{\\text{app}}$ divides between accelerating $m_1$ and $m_2$, yet the contact interaction across their boundary always obeys $\\vec{F}_{12} = -\\vec{F}_{21}$.',
         },
         {
           id: 'B',
-          label: '$|F_{1 \\to 2}| = |F_{2 \\to 1}|$ by Newton\'s Third Law',
+          label: '$|\\vec{F}_{12}| = |\\vec{F}_{21}|$ by Newton’s third law',
           isCorrect: true,
           explanation:
-            'Correct! In all physical interactions, $\\vec{F}_{1 \\to 2} = -\\vec{F}_{2 \\to 1}$. While block 2 accelerates at $a = \\frac{12}{5 + 1} = 2.0\\text{ m/s}^2$, the contact force on each is $m_2 a = 1.0 \\times 2.0 = 2.00\\text{ N}$ in opposite directions!',
+            'At the contact surface, $\\vec{F}_{12} = -\\vec{F}_{21}$ at every instant. Here $a = \\frac{12.0}{5.0 + 1.0} = 2.0\\text{ m/s}^2$, so $|\\vec{F}_{12}| = |\\vec{F}_{21}| = m_2 a = 2.00\\text{ N}$.',
         },
         {
           id: 'C',
-          label: '$|F_{1 \\to 2}| < |F_{2 \\to 1}|$ because block 2 resists motion',
+          label: '$|\\vec{F}_{12}| < |\\vec{F}_{21}|$ because Block 2 resists the push',
           isCorrect: false,
           explanation:
-            'Resistance/inertia dictates acceleration, but never violates action-reaction symmetry.',
+            'Block 2’s smaller inertia gives a $2.00\\text{ N}$ contact force on both blocks, equal in magnitude and opposite in direction.',
         },
       ],
       testSetup: { m1: 5.0, m2: 1.0, F_app: 12.0 },
       observePrompt:
-        'Examine the interaction vector readouts: both $|F_{12}|$ and $|F_{21}|$ equal exactly $2.00\\text{ N}$.',
+        'Compare the two opposing vectors at the interface and verify that $|F_{12}| = |F_{21}| = 2.00\\text{ N}$.',
     },
   ],
 
@@ -208,35 +208,35 @@ export const predictionChallenges: Record<string, PredictionChallenge[]> = {
     {
       id: 'energy-mass-independence',
       simSlug: 'work-energy-track',
-      topicTitle: "Speed Independence of Mass",
+      topicTitle: 'Valley Speed & Mass Scaling',
       question:
-        'A frictionless cart is released from rest at height $h$ on a track. If you replace the cart with one that has $4\\times$ the mass, how does the speed $v$ at the bottom compare?',
+        'A cart is released from rest at height $h$ on a frictionless track. If you quadruple the cart mass $m$, how does its speed $v$ at the bottom change?',
       options: [
         {
           id: 'A',
-          label: 'Speed is $4\\times$ greater because it has more momentum',
+          label: 'Speed is $4\\times$ larger',
           isCorrect: false,
           explanation:
-            'Gravitational force is $4\\times$ larger, but inertia to be accelerated is also $4\\times$ larger, cancelling out.',
+            'Gravitational pull quadruples, and the cart inertia quadruples alongside it, leaving acceleration and speed along the track unchanged.',
         },
         {
           id: 'B',
-          label: 'Speed is $2\\times$ greater because kinetic energy is quadratic',
+          label: 'Speed is $2\\times$ larger',
           isCorrect: false,
           explanation:
-            'Both potential energy and kinetic energy scale linearly with mass $m$, so mass cancels completely.',
+            'Both $U_g = mgy$ and $K = \\frac{1}{2}mv^2$ scale linearly with $m$, so $m$ cancels before taking the square root.',
         },
         {
           id: 'C',
-          label: 'Speed is identical: $v = \\sqrt{2gh}$ does not depend on mass',
+          label: 'Speed is unchanged ($v = \\sqrt{2gh}$)',
           isCorrect: true,
           explanation:
-            'Correct! Mechanical energy conservation: $mgh = \\frac{1}{2}mv^2 \\implies v = \\sqrt{2gh}$. While total mechanical energy $E$ scales with $m$, speed $v$ at any elevation is completely independent of mass!',
+            'From $mgh = \\frac{1}{2}mv^2$, mass cancels to give $v = \\sqrt{2gh}$. Quadrupling $m$ quadruples $K$, $U_g$, and $E$ in joules while leaving speed at each height unchanged.',
         },
       ],
       testSetup: { mass: 8.0, initialSpeed: 0, preset: 'valley', frictionEnabled: false },
       observePrompt:
-        'Compare the speed at the bottom with mass $8\\text{ kg}$ vs $2\\text{ kg}$: the speed at the valley is identical.',
+        'Compare the valley speed at $m = 8.0\\text{ kg}$ against $m = 2.0\\text{ kg}$, then notice how $E$ in joules scales by $4\\times$.',
     },
   ],
 
@@ -244,35 +244,35 @@ export const predictionChallenges: Record<string, PredictionChallenge[]> = {
     {
       id: 'circular-centripetal-speed',
       simSlug: 'circular-motion',
-      topicTitle: "Radial Acceleration Scaling",
+      topicTitle: 'Radial Acceleration vs Speed',
       question:
-        'A particle moves in a circle of constant radius $R$. If its speed $v$ is doubled, by what factor does centripetal acceleration $a_r$ change?',
+        'A particle moves around a circle of fixed radius $R$. Doubling its speed $v$ changes the radial acceleration magnitude $a_r$ by what factor?',
       options: [
         {
           id: 'A',
-          label: 'It doubles ($2\\times$)',
+          label: 'Doubles ($2\\times$)',
           isCorrect: false,
           explanation:
-            'Linear acceleration would double, but centripetal acceleration depends quadratically on speed!',
+            'Both the magnitude of $\\vec{v}$ and the rate at which its direction rotates double, multiplying to a factor of $4$ rather than $2$.',
         },
         {
           id: 'B',
-          label: 'It quadruples ($4\\times$)',
+          label: 'Quadruples ($4\\times$)',
           isCorrect: true,
           explanation:
-            'Correct! Radial acceleration is $a_r = \\frac{v^2}{R} = \\omega^2 R$. Because of the quadratic dependence on speed $v$, doubling speed increases centripetal acceleration by a factor of $2^2 = 4\\times$!',
+            'Because $a_r = \\frac{v^2}{R} = \\omega^2 R$, doubling $v$ at fixed $R$ multiplies $a_r$ by $2^2 = 4$.',
         },
         {
           id: 'C',
-          label: 'It remains unchanged',
+          label: 'Stays the same because $R$ is constant',
           isCorrect: false,
           explanation:
-            'Higher speed requires a sharper rate of change of the direction of the velocity vector.',
+            'Bending a faster velocity vector around the same circle requires a larger inward acceleration $v^2/R$.',
         },
       ],
       testSetup: { R: 4.0, w0: 2.0, alpha: 0 },
       observePrompt:
-        'With $R = 4\\text{ m}$ and $\\omega = 2\\text{ rad/s}$, observe $a_r = \\omega^2 R = 16.0\\text{ m/s}^2$. At the same $R$ with $\\omega = 1\\text{ rad/s}$, $a_r$ would be $4.0\\text{ m/s}^2$ — a factor of $4\\times$ smaller.',
+        'At $R = 4.0\\text{ m}$ and $\\omega = 2.0\\text{ rad/s}$, read $a_r = 16.0\\text{ m/s}^2$, compared with $4.0\\text{ m/s}^2$ at $\\omega = 1.0\\text{ rad/s}$.',
     },
   ],
 
@@ -280,35 +280,35 @@ export const predictionChallenges: Record<string, PredictionChallenge[]> = {
     {
       id: 'kinematics-turnaround-point',
       simSlug: 'kinematics-graphs',
-      topicTitle: "Turnaround Point Dynamics",
+      topicTitle: 'Velocity & Acceleration at a Turnaround',
       question:
-        'When an object reaches its turnaround point (maximum displacement where velocity reverses), what are $v$ and $a$?',
+        'At the instant a 1D cart reaches its turnaround point (maximum $x$ before reversing direction), what are $v$ and $a$?',
       options: [
         {
           id: 'A',
           label: '$v = 0$ and $a = 0$',
           isCorrect: false,
           explanation:
-            'If both velocity and acceleration were zero, the object would remain permanently at rest and never turn around!',
+            'If both $v = 0$ and $a = 0$, velocity cannot change sign and the cart stays at rest.',
         },
         {
           id: 'B',
-          label: '$v = 0$, but $a \\ne 0$',
+          label: '$v = 0$ and $a \\ne 0$',
           isCorrect: true,
           explanation:
-            'Correct! At the apex/turnaround, the position tangent is horizontal ($v = \\frac{dx}{dt} = 0$), but the slope of the $v-t$ curve is non-zero ($a = \\frac{dv}{dt} \\ne 0$), driving the change in velocity from positive to negative.',
+            'At the apex of $x(t)$, the slope $v = dx/dt$ crosses zero while the slope of $v(t)$ remains nonzero ($a = dv/dt \\ne 0$), carrying $v$ from positive to negative.',
         },
         {
           id: 'C',
           label: '$v > 0$ and $a = 0$',
           isCorrect: false,
           explanation:
-            'At the turnaround point, velocity must cross zero.',
+            'Reversing direction requires $v(t)$ to pass through zero.',
         },
       ],
       testSetup: { profile: 'turnaround', tCursor: 4.0 },
       observePrompt:
-        'At cursor $t = 4.0\\text{ s}$, observe $v = 0.00\\text{ m/s}$ on the $v-t$ axis while $a = -2.00\\text{ m/s}^2$.',
+        'At $t = 4.0\\text{ s}$, check that $v(t)$ crosses $0.00\\text{ m/s}$ with constant nonzero slope $a = -2.00\\text{ m/s}^2$.',
     },
   ],
 
@@ -316,35 +316,35 @@ export const predictionChallenges: Record<string, PredictionChallenge[]> = {
     {
       id: 'rotational-tangential-accel',
       simSlug: 'rotational-kinematics',
-      topicTitle: "Linear vs Angular Acceleration",
+      topicTitle: 'Tangential vs Angular Acceleration',
       question:
-        'On a spinning disk with constant angular acceleration $\\alpha$, how does the tangential acceleration $a_t$ of a point compare at radius $2R$ versus radius $R$?',
+        'On a rigid wheel spinning up with constant angular acceleration $\\alpha$, how does tangential acceleration $a_t$ at rim radius $2r$ compare with radius $r$?',
       options: [
         {
           id: 'A',
-          label: '$a_t$ is the same at both radii because $\\alpha$ is identical',
+          label: 'Equal at both radii because $\\alpha$ is uniform across the wheel',
           isCorrect: false,
           explanation:
-            'While angular acceleration $\\alpha$ is the same for the entire rigid body, tangential acceleration is a linear quantity: $a_t = \\alpha r$.',
+            'Every point shares the same angular acceleration $\\alpha$, whereas linear tangential acceleration scales with radius: $a_t = \\alpha r$.',
         },
         {
           id: 'B',
-          label: '$a_t$ is twice as large at $2R$ ($a_t = \\alpha r$)',
+          label: 'Twice as large at $2r$ ($a_t = \\alpha r$)',
           isCorrect: true,
           explanation:
-            'Correct! The linear relationship is $a_t = \\alpha r$. A point at twice the radial distance covers twice the arc length per radian of rotation, hence experiences twice the tangential acceleration.',
+            'Since arc length is $s = r\\theta$, differentiating twice gives $a_t = r\\alpha$. Doubling the radial distance doubles $a_t$.',
         },
         {
           id: 'C',
-          label: '$a_t$ is half as large at $2R$',
+          label: 'Half as large at $2r$',
           isCorrect: false,
           explanation:
-            'Tangential acceleration scales directly with radius $r$, not inversely.',
+            'Tangential acceleration increases linearly with $r$ rather than decreasing.',
         },
       ],
       testSetup: { profile: 'const-alpha', alpha: 2.0, w0: 0, R: 0.5, tCursor: 2.0 },
       observePrompt:
-        'Observe $a_t = 1.0\\text{ m/s}^2$ at $r = 0.5\\text{ m}$, compared to $0.5\\text{ m/s}^2$ at $r = 0.25\\text{ m}$.',
+        'Read $a_t = 1.00\\text{ m/s}^2$ at $R = 0.50\\text{ m}$, then halve $R$ to $0.25\\text{ m}$ to see $a_t = 0.50\\text{ m/s}^2$.',
     },
   ],
 
@@ -352,35 +352,35 @@ export const predictionChallenges: Record<string, PredictionChallenge[]> = {
     {
       id: 'inertia-mass-distribution',
       simSlug: 'fixed-axis-rotation',
-      topicTitle: "Moment of Inertia & Mass Distribution",
+      topicTitle: 'Mass Distribution & Moment of Inertia',
       question:
-        'A solid cylinder and a thin cylindrical hoop have identical total mass $M$ and radius $R$. Which has a smaller moment of inertia $I$?',
+        'A uniform solid disk and a thin hoop have the same mass $M$ and outer radius $R$. Under the same tangential rim force, which has the smaller moment of inertia $I$ (and larger $\\alpha$)?',
       options: [
         {
           id: 'A',
-          label: 'The solid cylinder ($I = \\frac{1}{2}MR^2 < MR^2$)',
+          label: 'The solid disk ($I = \\frac{1}{2}MR^2 < MR^2$)',
           isCorrect: true,
           explanation:
-            'Correct! Moment of inertia depends on how mass is distributed relative to the rotation axis: $I = \\int r^2 dm$. In the solid cylinder, mass is distributed from $r=0$ to $R$, giving $I = \\frac{1}{2}MR^2$. In the thin hoop, all mass is at the maximum radius $R$, giving $I = MR^2$.',
+            'Because $I = \\int r^2\\,dm$ weights mass by the square of its distance from the axis, interior mass in the solid disk gives $I = \\frac{1}{2}MR^2$, half that of the thin hoop ($MR^2$) and therefore twice the angular acceleration under equal torque.',
         },
         {
           id: 'B',
           label: 'The thin hoop ($I = MR^2$)',
           isCorrect: false,
           explanation:
-            'Because all the hoop\'s mass is concentrated at the maximum perimeter distance $R$, it possesses the maximum possible moment of inertia for radius $R$.',
+            'Concentrating all mass $M$ at the outer radius $R$ maximizes $r^2$ for every mass element, giving the larger moment of inertia.',
         },
         {
           id: 'C',
-          label: 'Both have the exact same moment of inertia because their masses are equal',
+          label: 'Both have equal $I$ because $M$ and $R$ match',
           isCorrect: false,
           explanation:
-            'Rotational inertia depends strongly on the geometry of mass distribution, not just total mass.',
+            'Rotational inertia depends on radial mass distribution $\\int r^2\\,dm$ as well as $M$ and $R$.',
         },
       ],
       testSetup: { preset: 'solid-disk' },
       observePrompt:
-        'Compare the moment of inertia formula and value: $I_{\\text{disk}} = 0.5 MR^2$ vs $I_{\\text{hoop}} = 1.0 MR^2$.',
+        'Compare $I_{\\text{disk}} = \\frac{1}{2}MR^2$ against $I_{\\text{hoop}} = MR^2$ under the same applied rim torque.',
     },
   ],
 
@@ -388,35 +388,35 @@ export const predictionChallenges: Record<string, PredictionChallenge[]> = {
     {
       id: 'force-table-equilibrant',
       simSlug: 'force-table-equilibrium',
-      topicTitle: "Resultant vs Equilibrant",
+      topicTitle: 'Resultant vs Equilibrant Vector',
       question:
-        'Two forces $\\vec{F}_1 = 5\\text{ N}$ at $0^\\circ$ and $\\vec{F}_2 = 5\\text{ N}$ at $90^\\circ$ pull the central ring. What equilibrant force $\\vec{E}$ establishes static equilibrium ($\\Sigma \\vec{F} = 0$)?',
+        'Two strings pull the central ring with $\\vec{F}_1 = 5.0\\text{ N}$ at $0^\\circ$ and $\\vec{F}_2 = 5.0\\text{ N}$ at $90^\\circ$. Which third force $\\vec{F}_3$ places the ring in static equilibrium ($\\Sigma \\vec{F} = \\vec{0}$)?',
       options: [
         {
           id: 'A',
           label: '$7.07\\text{ N}$ at $45^\\circ$',
           isCorrect: false,
           explanation:
-            '$7.07\\text{ N}$ at $45^\\circ$ is the RESULTANT $\\vec{R} = \\vec{F}_1 + \\vec{F}_2$. Adding another force in the same direction would double the imbalance!',
+            '$7.07\\text{ N}$ at $45^\\circ$ is the resultant $\\vec{F}_1 + \\vec{F}_2$. Pulling there doubles the net force instead of cancelling it.',
         },
         {
           id: 'B',
-          label: '$7.07\\text{ N}$ at $225^\\circ$ (equal in magnitude, opposite in direction)',
+          label: '$7.07\\text{ N}$ at $225^\\circ$ (opposite the resultant)',
           isCorrect: true,
           explanation:
-            'Correct! For static equilibrium, $\\Sigma \\vec{F} = \\vec{R} + \\vec{E} = 0 \\implies \\vec{E} = -\\vec{R}$. The equilibrant has magnitude $|\\vec{E}| = \\sqrt{5^2 + 5^2} \\approx 7.07\\text{ N}$ at $45^\\circ + 180^\\circ = 225^\\circ$.',
+            'Equilibrium requires $\\vec{F}_3 = -(\\vec{F}_1 + \\vec{F}_2)$, with magnitude $\\sqrt{5.0^2 + 5.0^2} \\approx 7.07\\text{ N}$ at $45^\\circ + 180^\\circ = 225^\\circ$.',
         },
         {
           id: 'C',
           label: '$10.0\\text{ N}$ at $180^\\circ$',
           isCorrect: false,
           explanation:
-            'Forces add as vectors, not algebraic scalars ($5 + 5 = 10$ ignores perpendicular geometry).',
+            'Perpendicular components add by Pythagoras, and a $180^\\circ$ pull leaves the $+y$ component unbalanced.',
         },
       ],
       testSetup: { activeCount: 3, f1: 5, a1: 0, f2: 5, a2: 90, f3: 7.07, a3: 225 },
       observePrompt:
-        'Notice the resultant magnitude $\\Sigma F = 0.00\\text{ N}$ and the pin remains centered in equilibrium.',
+        'Verify that $|\\Sigma\\vec{F}| \\approx 0.00\\text{ N}$ with $\\vec{F}_3$ opposite the resultant of $\\vec{F}_1$ and $\\vec{F}_2$.',
     },
   ],
 
@@ -424,35 +424,35 @@ export const predictionChallenges: Record<string, PredictionChallenge[]> = {
     {
       id: 'secant-to-tangent',
       simSlug: 'instantaneous-velocity',
-      topicTitle: "Average to Instantaneous Velocity",
+      topicTitle: 'Secant Slope as $\\Delta t \\to 0$',
       question:
-        'As the time interval $\\Delta t = t_2 - t_1$ shrinks toward 0 on a position-time graph $x(t)$, what happens to the secant slope?',
+        'On a smooth position–time curve $x(t)$, what happens to the secant slope $\\Delta x / \\Delta t$ between $t_1$ and $t_2 = t_1 + \\Delta t$ as $\\Delta t \\to 0$?',
       options: [
         {
           id: 'A',
-          label: 'It shrinks to zero',
+          label: 'It approaches zero because $\\Delta x \\to 0$',
           isCorrect: false,
           explanation:
-            'Although $\\Delta x \\to 0$ and $\\Delta t \\to 0$, their quotient $\\frac{\\Delta x}{\\Delta t}$ approaches a finite derivative, not zero.',
+            'Both $\\Delta x$ and $\\Delta t$ shrink together; their ratio approaches the local slope $dx/dt$ at $t_1$.',
         },
         {
           id: 'B',
-          label: 'It converges to the instantaneous velocity $v(t_1) = \\frac{dx}{dt}$ (tangent slope)',
+          label: 'It approaches the tangent slope $v(t_1) = dx/dt$ at $t_1$',
           isCorrect: true,
           explanation:
-            'Correct! By definition, $v(t) = \\lim_{\\Delta t \\to 0} \\frac{\\Delta x}{\\Delta t} = \\frac{dx}{dt}$. As $t_2 \\to t_1$, the secant line pivoting through both points rotates into the unique tangent line at $t_1$.',
+            'By definition, $v(t_1) = \\lim_{\\Delta t \\to 0} \\frac{x(t_1 + \\Delta t) - x(t_1)}{\\Delta t}$. As $t_2 \\to t_1$, the secant line rotates onto the local tangent.',
         },
         {
           id: 'C',
-          label: 'It approaches infinity',
+          label: 'It diverges because $\\Delta t$ is in the denominator',
           isCorrect: false,
           explanation:
-            'Unless the object has infinite speed (teleportation), the quotient remains finite.',
+            'For any continuous differentiable motion, $\\Delta x$ is proportional to $\\Delta t$ at small intervals, keeping $\\Delta x/\\Delta t$ finite.',
         },
       ],
       testSetup: { dt: 0.1, t1: 2.0 },
       observePrompt:
-        'Observe how the secant line overlays the green tangent line when $\\Delta t$ shrinks down to $0.1\\text{ s}$.',
+        'Compare the dashed secant line against the tangent line at $t_1 = 2.0\\text{ s}$ when $\\Delta t = 0.1\\text{ s}$.',
     },
   ],
 };

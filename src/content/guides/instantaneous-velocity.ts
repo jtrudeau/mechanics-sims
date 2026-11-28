@@ -9,10 +9,10 @@ export const instantaneousVelocityGuide: SimGuideContent = {
   ],
   howToUse: [
     'Set a nonzero acceleration $a$ so the position curve is clearly parabolic.',
-    'Pick a time $t_1$ on the curve and watch the green tangent at that point.',
-    'Start with a large $\\Delta t$ and compare the blue secant slope to the tangent.',
-    'Decrease $\\Delta t$ until the Live Dynamics “Convergence” badge approaches 100%.',
-    'Change $a$ or $v_0$ and re-check: the tangent slope should match $v(t_1) = v_0 + a t_1$.',
+    'Drag $t_1$ along the curve (or use the slider) and watch the green tangent at that point.',
+    'Drag $t_2$ toward $t_1$ (or shrink $\\Delta t$) and compare the blue secant slope with the tangent.',
+    'Watch the summary bar below the graph as Convergence approaches $100\\%$.',
+    'Change $a$ or $v_0$ and verify that the tangent slope matches $v(t_1) = v_0 + a t_1$.',
   ],
   watchFors: [
     'Treating the secant slope as “the” velocity at $t_1$ when $\\Delta t$ is still large.',

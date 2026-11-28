@@ -1,8 +1,16 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { InlineMath, BlockMath } from 'react-katex';
+import { BlockMath, InlineMath } from 'react-katex';
 import { usePhysicsEngine } from '../../hooks/usePhysicsEngine';
-import { drawArrow, drawMixedText, drawCoordinateGrid, fitStage, placeLabelBeside, placeLabelBeyond, placeTipLabel } from '../../components/physics/drawUtils';
+import {
+  drawArrow,
+  drawCoordinateGrid,
+  drawMixedText,
+  drawSmoothLabel,
+  fitStage,
+  getCanvasTheme,
+  resolveColor,
+} from '../../components/physics/drawUtils';
 import { SimulationLayout } from '../../components/layout/SimulationLayout';
 import { useCanvasStage } from '../../hooks/useCanvasStage';
 import { parseUrlParams } from '../../hooks/useUrlSync';
@@ -10,61 +18,127 @@ import { PredictionGate } from '../../components/pedagogy/PredictionGate';
 import { predictionChallenges } from '../../content/predictionChallenges';
 
 const MAX_OMEGA = 12;
+const SPEED_OPTIONS = [0.25, 0.5, 1] as const;
+type VectorView = 'both' | 'velocity' | 'acceleration';
+
+type Params = {
+  R: number;
+  w0: number;
+  alpha: number;
+};
+
+const DEFAULT_PARAMS: Params = {
+  R: 4.0,
+  w0: 1.2,
+  alpha: 0.8,
+};
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+function sanitizeParams(p: Params): Params {
+  return {
+    R: clamp(Number.isFinite(p.R) ? p.R : DEFAULT_PARAMS.R, 1, 10),
+    w0: clamp(Number.isFinite(p.w0) ? p.w0 : DEFAULT_PARAMS.w0, -8, 8),
+    alpha: clamp(Number.isFinite(p.alpha) ? p.alpha : DEFAULT_PARAMS.alpha, -2, 2),
+  };
+}
 
 export default function CircularMotion() {
-  const canvasRef  = useRef<HTMLCanvasElement>(null);
-  const trailRef   = useRef<{ x: number; y: number }[]>([]);
-  const trailSizeRef = useRef({ w: 0, h: 0 });
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const geomRef = useRef({ cx: 320, cy: 220, orbitR: 135 });
+  const draggingPuckRef = useRef(false);
+  const strobeRef = useRef<{ theta: number; accDt: number; list: number[] }>({
+    theta: 0,
+    accDt: 0,
+    list: [],
+  });
   const stageGen = useCanvasStage(canvasRef);
 
   const [fontsReady, setFontsReady] = useState(false);
+  const [themeRevision, setThemeRevision] = useState(0);
+
   useEffect(() => {
     if (typeof document !== 'undefined' && 'fonts' in document) {
       document.fonts.ready.then(() => setFontsReady(true));
     }
+    if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
+      const obs = new MutationObserver(() => setThemeRevision((r) => r + 1));
+      obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+      return () => obs.disconnect();
+    }
   }, []);
 
-  const DEFAULT_PARAMS = { R: 5.0, w0: 1.0, alpha: 0.5 };
   const [searchParams] = useSearchParams();
-  const [params, setParams] = useState(() => parseUrlParams(searchParams, DEFAULT_PARAMS));
+  const [params, setParams] = useState<Params>(() =>
+    sanitizeParams(parseUrlParams(searchParams, DEFAULT_PARAMS))
+  );
 
   useEffect(() => {
-    setParams((prev) => parseUrlParams(searchParams, prev));
+    setParams((prev) => sanitizeParams(parseUrlParams(searchParams, prev)));
   }, [searchParams]);
 
-  const [state,  setState]  = useState({ theta: 0, w: 1.0 });
+  const [state, setState] = useState(() => ({ theta: 0.55, w: params.w0 }));
+  const [playbackRate, setPlaybackRate] = useState<number>(0.5);
+  const [vectorView, setVectorView] = useState<VectorView>('both');
+  const [showComponents, setShowComponents] = useState(false);
+  const [showStrobe, setShowStrobe] = useState(true);
+  const [showValues, setShowValues] = useState(false);
+  const [hoverPuck, setHoverPuck] = useState(false);
 
   useEffect(() => {
-    setState(prev => ({ ...prev, w: params.w0 }));
-    trailRef.current = [];
+    setState((prev) => ({ ...prev, w: params.w0 }));
+    strobeRef.current = { theta: 0, accDt: 0, list: [] };
   }, [params.w0]);
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setParams({ ...params, [e.target.name]: parseFloat(e.target.value) });
-    trailRef.current = [];
-  };
+  const physicsStep = useCallback(
+    (dt: number) => {
+      const effDt = dt * playbackRate;
+      if (effDt <= 0) return;
+      setState((prev) => {
+        const wNew = clamp(prev.w + params.alpha * effDt, -MAX_OMEGA, MAX_OMEGA);
+        let thetaNew = prev.theta + prev.w * effDt + 0.5 * params.alpha * effDt * effDt;
+        thetaNew = ((thetaNew % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
 
-  const physicsStep = useCallback((dt: number) => {
-    setState(prev => {
-      let w_new     = Math.max(-MAX_OMEGA, Math.min(MAX_OMEGA, prev.w + params.alpha * dt));
-      let theta_new = prev.theta + prev.w * dt;
-      if (theta_new >  Math.PI * 2) theta_new -= Math.PI * 2;
-      if (theta_new <  0)           theta_new += Math.PI * 2;
-      return { theta: theta_new, w: w_new };
-    });
-  }, [params.alpha]);
+        const strobe = strobeRef.current;
+        strobe.accDt += effDt;
+        if (strobe.accDt >= 0.22) {
+          strobe.accDt %= 0.22;
+          strobe.list = [...strobe.list.slice(-9), thetaNew];
+        }
+        return { theta: thetaNew, w: wNew };
+      });
+    },
+    [params.alpha, playbackRate]
+  );
 
-  const { isRunning, toggle, reset, stepForward, start } = usePhysicsEngine({
+  const { isRunning, toggle, pause, reset, start } = usePhysicsEngine({
     onStep: physicsStep,
-    onReset: () => { setState({ theta: 0, w: params.w0 }); trailRef.current = []; },
+    onReset: () => {
+      strobeRef.current = { theta: 0.55, accDt: 0, list: [] };
+      setState({ theta: 0.55, w: params.w0 });
+    },
     fixedDt: 0.01,
   });
 
+  const handleStep = () => {
+    if (isRunning) pause();
+    const dt = 0.08;
+    setState((prev) => {
+      const wNew = clamp(prev.w + params.alpha * dt, -MAX_OMEGA, MAX_OMEGA);
+      const thetaNew =
+        (((prev.theta + prev.w * dt + 0.5 * params.alpha * dt * dt) % (Math.PI * 2)) +
+          Math.PI * 2) %
+        (Math.PI * 2);
+      strobeRef.current.list = [...strobeRef.current.list.slice(-9), thetaNew];
+      return { theta: thetaNew, w: wNew };
+    });
+  };
+
   const handleApplyChallenge = useCallback((setup: Record<string, unknown>) => {
-    trailRef.current = [];
+    strobeRef.current = { theta: 0.55, accDt: 0, list: [] };
     setParams((prev) => {
-      const next = { ...prev, ...(setup as Partial<typeof DEFAULT_PARAMS>) };
-      setState({ theta: 0, w: next.w0 });
+      const next = sanitizeParams({ ...prev, ...(setup as Partial<Params>) });
+      setState({ theta: 0.55, w: next.w0 });
       return next;
     });
   }, []);
@@ -77,298 +151,542 @@ export default function CircularMotion() {
     />
   );
 
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const val = Number.parseFloat(e.target.value);
+    if (!Number.isFinite(val)) return;
+    const name = e.target.name as keyof Params;
+    strobeRef.current = { theta: state.theta, accDt: 0, list: [] };
+    setParams((prev) => sanitizeParams({ ...prev, [name]: val }));
+  };
+
+  const handleVectorViewChange = (next: VectorView) => {
+    setVectorView(next);
+    if (next !== 'acceleration') {
+      setShowComponents(false);
+    }
+  };
+
+  const handleComponentsToggle = (checked: boolean) => {
+    setShowComponents(checked);
+    if (checked) {
+      setVectorView('acceleration');
+    }
+  };
+
+  // ── Direct Pointer Dragging Around the Orbit Circle ───────────────────────
+  const isNearPuckOrRing = (px: number, py: number) => {
+    const { cx, cy, orbitR } = geomRef.current;
+    const puckX = cx + orbitR * Math.cos(state.theta);
+    const puckY = cy - orbitR * Math.sin(state.theta);
+    return Math.hypot(px - puckX, py - puckY) < 26 || Math.abs(Math.hypot(px - cx, py - cy) - orbitR) < 16;
+  };
+
+  const updateAngleFromPoint = (px: number, py: number) => {
+    const { cx, cy } = geomRef.current;
+    const raw = Math.atan2(-(py - cy), px - cx);
+    const wrapped = ((raw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+    setState((prev) => ({ ...prev, theta: wrapped }));
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    if (isNearPuckOrRing(px, py)) {
+      if (isRunning) pause();
+      draggingPuckRef.current = true;
+      updateAngleFromPoint(px, py);
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    if (draggingPuckRef.current) {
+      updateAngleFromPoint(px, py);
+    } else {
+      setHoverPuck(isNearPuckOrRing(px, py));
+    }
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (draggingPuckRef.current) {
+      draggingPuckRef.current = false;
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    }
+  };
+
+  const showVel = vectorView === 'both' || vectorView === 'velocity';
+  const showAcc = vectorView === 'both' || vectorView === 'acceleration';
+  const componentsActive = showAcc && showComponents;
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const { ctx, w: width, h: height, s } = fitStage(canvas, 420);
-    if (trailSizeRef.current.w !== width || trailSizeRef.current.h !== height) {
-      trailRef.current = [];
-      trailSizeRef.current = { w: width, h: height };
-    }
-    const lw = 4.5 * s;
-    const fs = Math.round(18 * s);
+    const { ctx, w: width, h: height, s } = fitStage(canvas, 444);
+    if (width < 20 || height < 20) return;
 
-    // Draw textbook grid paper background first
+    const theme = getCanvasTheme();
+
     drawCoordinateGrid(ctx, width, height, {
-      backgroundColor: '#fcfdfd',
-      gridColor: '#e2e8f0',
-      subdivisionColor: '#f8fafc'
+      backgroundColor: theme.paper,
+      gridColor: theme.gridMajor,
+      subdivisionColor: theme.gridMinor,
     });
 
-    const cx    = width / 2;
-    const cy    = height / 2;
-    const scale = Math.min(18 * s, (Math.min(width, height) / 2 - 44 * s) / params.R);
+    const cx = width / 2;
+    const cy = height / 2;
+    const maxOrbitR = Math.max(54, Math.min(width, height) * 0.37);
+    const minOrbitR = Math.max(42, maxOrbitR * 0.52);
+    const orbitR = minOrbitR + ((params.R - 1) / 9) * (maxOrbitR - minOrbitR);
+    geomRef.current = { cx, cy, orbitR };
 
-    const objX = cx + params.R * scale * Math.cos(state.theta);
-    const objY = cy - params.R * scale * Math.sin(state.theta);
+    const screenTheta = -state.theta;
+    const radOutX = Math.cos(screenTheta);
+    const radOutY = Math.sin(screenTheta);
+    const objX = cx + orbitR * radOutX;
+    const objY = cy + orbitR * radOutY;
 
-    // Trail
-    const TRAIL_LEN = 90;
-    trailRef.current.push({ x: objX, y: objY });
-    if (trailRef.current.length > TRAIL_LEN) trailRef.current.shift();
-    const trail = trailRef.current;
-    for (let i = 1; i < trail.length; i++) {
-      const a = i / trail.length;
-      ctx.strokeStyle = `rgba(148,163,184,${a * 0.4})`;
-      ctx.lineWidth = 2.5 * s;
-      ctx.beginPath();
-      ctx.moveTo(trail[i - 1].x, trail[i - 1].y);
-      ctx.lineTo(trail[i].x,     trail[i].y);
-      ctx.stroke();
-    }
-
-    // Orbit path
-    ctx.strokeStyle = '#cbd5e1';
+    // 1. Dashed circular orbit & spoke
+    ctx.save();
+    ctx.strokeStyle = theme.axis;
     ctx.setLineDash([6, 5]);
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.arc(cx, cy, params.R * scale, 0, 2 * Math.PI);
+    ctx.arc(cx, cy, orbitR, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Radius line
-    ctx.strokeStyle = '#94a3b8';
-    ctx.lineWidth = 1.5;
+    if (showStrobe && strobeRef.current.list.length > 0) {
+      const list = strobeRef.current.list;
+      for (let i = 0; i < list.length; i++) {
+        const ga = -list[i];
+        const gx = cx + orbitR * Math.cos(ga);
+        const gy = cy + orbitR * Math.sin(ga);
+        const fade = 0.14 + ((i + 1) / list.length) * 0.38;
+        ctx.beginPath();
+        ctx.arc(gx, gy, 3.8 * s, 0, Math.PI * 2);
+        ctx.fillStyle = theme.isDark
+          ? `rgba(148, 163, 184, ${fade})`
+          : `rgba(71, 85, 105, ${fade})`;
+        ctx.fill();
+      }
+    }
+
+    ctx.strokeStyle = theme.surfaceStroke;
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(cx, cy);
     ctx.lineTo(objX, objY);
     ctx.stroke();
 
-    // R label — midpoint, offset perpendicular to radius
-    const midX  = (cx + objX) / 2;
-    const midY  = (cy + objY) / 2;
-    const perpX = -(objY - cy) / (params.R * scale + 1e-9);
-    const perpY =  (objX - cx) / (params.R * scale + 1e-9);
-    drawMixedText(ctx, midX + perpX * 22 * s, midY + perpY * 22 * s,
-      [{ text: 'R', italic: true }],
-      { fontSize: fs, color: '#475569', align: 'center' });
+    ctx.fillStyle = theme.ink;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 5.2 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
-    // Angular displacement arc & label
-    if (params.R > 2.5) {
-      const arcR = Math.min(42 * s, params.R * scale * 0.38);
-      const startAngle = 0;
-      const endAngle   = -state.theta;
-      ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth   = 1.5;
-      ctx.beginPath();
-      ctx.arc(cx, cy, arcR, startAngle, endAngle, state.theta > 0);
-      ctx.stroke();
+    // 2. Smoothly Scaled, Non-Jumping Vectors (C^∞ body-frame label orbits)
+    const vMag = params.R * state.w;
+    const arMag = params.R * state.w * state.w;
+    const atMag = params.R * params.alpha;
 
-      const midAngle = -state.theta / 2;
-      drawMixedText(ctx,
-        cx + (arcR + 18 * s) * Math.cos(midAngle),
-        cy + (arcR + 18 * s) * Math.sin(midAngle),
-        [{ text: 'θ', italic: true }],
-        { fontSize: fs, color: 'var(--color-gravity)', align: 'center' }
-      );
-    }
+    const lw = 4.0 * s;
+    const fs = Math.round(16.5 * s);
 
-    // Centre dot
-    ctx.fillStyle = '#475569';
-    ctx.beginPath(); ctx.arc(cx, cy, 7 * s, 0, 2 * Math.PI); ctx.fill();
+    // Smooth velocity length starting from 0 (doubles cleanly when ω or R doubles at moderate speeds)
+    const maxVLen = Math.min(96 * s, orbitR * 0.78);
+    const vLen = Math.abs(vMag) <= 0.02 ? 0 : maxVLen * Math.tanh(Math.abs(vMag) / 14);
+    const vDir = screenTheta - Math.sign(state.w || 1) * (Math.PI / 2);
+    const vUx = Math.cos(vDir);
+    const vUy = Math.sin(vDir);
 
-    // Object
-    ctx.fillStyle = '#334155';
-    ctx.beginPath(); ctx.arc(objX, objY, 15 * s, 0, 2 * Math.PI); ctx.fill();
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.stroke();
+    // Smooth component acceleration lengths stopping 30% short of axle so labels never crowd the center dot
+    const maxAccLen = Math.max(36 * s, orbitR * 0.7);
+    const mapAcc = (mag: number) =>
+      mag <= 0.02 ? 0 : maxAccLen * Math.tanh(Math.pow(mag / 18, 0.72));
 
-    // Vectors
-    const v_mag  = params.R * state.w;
-    const ar_mag = params.R * state.w * state.w;
-    const at_mag = params.R * params.alpha;
-    
-    // Standardized scientific vector scaling
-    const velScale   = 2.2 * s;
-    const accelScale = 0.85 * s; // Standardized scale for ALL acceleration components!
-    
-    const screenTheta = -state.theta;
+    const dirAr = screenTheta + Math.PI;
+    const atSign = Math.abs(atMag) > 1e-5 ? Math.sign(atMag) : Math.sign(state.w || 1);
+    const dirAt = screenTheta - atSign * (Math.PI / 2);
+    const atUx = Math.cos(dirAt);
+    const atUy = Math.sin(dirAt);
 
-    // 1. Velocity Vector
-    if (Math.abs(v_mag) > 0.1) {
-      const dir = screenTheta - Math.sign(state.w) * Math.PI / 2;
-      const tip = drawArrow(ctx, objX, objY, Math.abs(v_mag) * velScale, dir, 'var(--color-vel)', lw, true);
-      const vLabel = placeLabelBeyond(objX, objY, tip.hx, tip.hy, dir, 14 * s, 40 * s, 18 * s);
-      drawMixedText(ctx, vLabel.x, vLabel.y,
-        [{ text: 'v', italic: true, vector: true }],
-        { fontSize: fs, color: 'var(--color-vel)', align: vLabel.align, baseline: vLabel.baseline, halo: true });
-    }
+    const arLen = mapAcc(arMag);
+    const atLen = mapAcc(Math.abs(atMag));
+    const arVecX = arLen * Math.cos(dirAr);
+    const arVecY = arLen * Math.sin(dirAr);
+    const atVecX = atLen * atUx;
+    const atVecY = atLen * atUy;
+    const aTotVecX = arVecX + atVecX;
+    const aTotVecY = arVecY + atVecY;
+    const aTotLen = Math.hypot(aTotVecX, aTotVecY);
+    const dirATot = Math.atan2(aTotVecY, aTotVecX);
 
-    // Directions
-    const dir_ar = screenTheta + Math.PI; // towards center
-    const at_dir = screenTheta - Math.sign(params.alpha) * Math.PI / 2; // tangent
-
-    // 2. Radial (Centripetal) Acceleration Vector
-    if (ar_mag > 0.1) {
-      const tip = drawArrow(ctx, objX, objY, ar_mag * accelScale, dir_ar, 'var(--color-accel-radial)', lw, true);
-      const arLabel = placeLabelBeside(objX, objY, tip.hx, tip.hy, dir_ar, 22 * s, 26 * s);
-      drawMixedText(ctx, arLabel.x, arLabel.y,
-        [{ text: 'a', italic: true, vector: true }, { text: 'r', italic: true, subscript: true }],
-        { fontSize: Math.round(17 * s), color: 'var(--color-accel-radial)', align: arLabel.align, baseline: arLabel.baseline, halo: true });
-    }
-
-    // 3. Tangential Acceleration Vector
-    if (Math.abs(at_mag) > 0.1) {
-      const tip = drawArrow(ctx, objX, objY, Math.abs(at_mag) * accelScale, at_dir, 'var(--color-accel-tangential)', lw, true);
-      const atLabel = placeLabelBeyond(objX, objY, tip.hx, tip.hy, at_dir, 14 * s, 68 * s, -22 * s);
-      drawMixedText(ctx, atLabel.x, atLabel.y,
-        [{ text: 'a', italic: true, vector: true }, { text: 't', italic: true, subscript: true }],
-        { fontSize: Math.round(17 * s), color: 'var(--color-accel-tangential)', align: atLabel.align, baseline: atLabel.baseline, halo: true });
-    }
-
-    // Total acceleration components math & drawing
-    const ar_x = ar_mag * Math.cos(dir_ar);
-    const ar_y = ar_mag * Math.sin(dir_ar);
-    const at_x  = Math.abs(at_mag) * Math.cos(at_dir);
-    const at_y  = Math.abs(at_mag) * Math.sin(at_dir);
-    const a_tot_x   = ar_x + at_x;
-    const a_tot_y   = ar_y + at_y;
-    const a_tot_mag = Math.sqrt(a_tot_x * a_tot_x + a_tot_y * a_tot_y);
-    const a_tot_dir = Math.atan2(a_tot_y, a_tot_x);
-
-    // 4. Dashed component guidelines (Forms the classic vector addition rectangle)
-    if (ar_mag > 0.1 && Math.abs(at_mag) > 0.1) {
-      const tipAr = {
-        x: objX + ar_mag * accelScale * Math.cos(dir_ar),
-        y: objY + ar_mag * accelScale * Math.sin(dir_ar)
-      };
-      const tipAt = {
-        x: objX + Math.abs(at_mag) * accelScale * Math.cos(at_dir),
-        y: objY + Math.abs(at_mag) * accelScale * Math.sin(at_dir)
-      };
-      const tipTotal = {
-        x: objX + a_tot_mag * accelScale * Math.cos(a_tot_dir),
-        y: objY + a_tot_mag * accelScale * Math.sin(a_tot_dir)
-      };
-
+    if (componentsActive && arLen >= 3 && atLen >= 3) {
       ctx.save();
-      ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = theme.axis;
+      ctx.lineWidth = 1.3;
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
-      ctx.moveTo(tipAr.x, tipAr.y);
-      ctx.lineTo(tipTotal.x, tipTotal.y);
-      ctx.lineTo(tipAt.x, tipAt.y);
+      ctx.moveTo(objX + arVecX, objY + arVecY);
+      ctx.lineTo(objX + aTotVecX, objY + aTotVecY);
+      ctx.lineTo(objX + atVecX, objY + atVecY);
       ctx.stroke();
       ctx.restore();
     }
 
-    // 5. Total Acceleration Vector (draw only if it deviates from pure radial or has components)
-    if (a_tot_mag > 0.1 && Math.abs(at_mag) > 0.1) {
-      drawArrow(ctx, objX, objY, a_tot_mag * accelScale, a_tot_dir, 'var(--color-accel)', lw, true);
-      const outX = Math.cos(screenTheta);
-      const outY = Math.sin(screenTheta);
-      const cwX = Math.sin(screenTheta);
-      const cwY = -Math.cos(screenTheta);
-      const aLabel = placeTipLabel(
-        objX + 16 * s * outX + 36 * s * cwX,
-        objY + 16 * s * outY + 36 * s * cwY,
-        Math.atan2(cwY, cwX),
-        4 * s,
-      );
-      drawMixedText(ctx, aLabel.x, aLabel.y,
-        [{ text: 'a', italic: true, vector: true }],
-        { fontSize: fs, color: 'var(--color-accel)', align: aLabel.align, baseline: aLabel.baseline, halo: true });
+    if (showVel && vLen >= 3) {
+      const vColor = resolveColor('var(--color-vel)', true);
+      const tipV = drawArrow(ctx, objX, objY, vLen, vDir, vColor, lw, theme.halo);
+      drawSmoothLabel(ctx, [{ text: 'v', italic: true, vector: true }], {
+        anchorX: tipV.hx,
+        anchorY: tipV.hy,
+        dirX: vUx,
+        dirY: vUy,
+        normalX: radOutX,
+        normalY: radOutY,
+        normalShift: showAcc ? 8 * s : 4 * s,
+        gap: 9 * s,
+        fontSize: fs,
+        color: vColor,
+        halo: theme.halo,
+        adaptDark: true,
+      });
     }
 
-    // ω cap warning
+    if (componentsActive) {
+      if (arLen >= 3) {
+        const arColor = resolveColor('var(--color-accel-radial)', true);
+        drawArrow(ctx, objX, objY, arLen, dirAr, arColor, 3.6 * s, theme.halo);
+        const midR = Math.min(arLen * 0.62, orbitR * 0.56);
+        drawSmoothLabel(
+          ctx,
+          [
+            { text: 'a', italic: true, vector: true },
+            { text: 'r', italic: true, subscript: true },
+          ],
+          {
+            anchorX: objX - radOutX * midR,
+            anchorY: objY - radOutY * midR,
+            dirX: -atUx,
+            dirY: -atUy,
+            gap: 9 * s,
+            fontSize: Math.round(15.5 * s),
+            color: arColor,
+            halo: theme.halo,
+            adaptDark: true,
+          }
+        );
+      }
+
+      if (atLen >= 3) {
+        const atColor = resolveColor('var(--color-accel-tangential)', true);
+        const tipAt = drawArrow(ctx, objX, objY, atLen, dirAt, atColor, 3.6 * s, theme.halo);
+        drawSmoothLabel(
+          ctx,
+          [
+            { text: 'a', italic: true, vector: true },
+            { text: 't', italic: true, subscript: true },
+          ],
+          {
+            anchorX: tipAt.hx,
+            anchorY: tipAt.hy,
+            dirX: atUx,
+            dirY: atUy,
+            normalX: radOutX,
+            normalY: radOutY,
+            normalShift: 7 * s,
+            gap: 9 * s,
+            fontSize: Math.round(15.5 * s),
+            color: atColor,
+            halo: theme.halo,
+            adaptDark: true,
+          }
+        );
+      }
+    }
+
+    if (showAcc && aTotLen >= 3 && !(componentsActive && atLen < 3)) {
+      const aColor = resolveColor('var(--color-accel)', true);
+      const tipA = drawArrow(ctx, objX, objY, aTotLen, dirATot, aColor, 4.2 * s, theme.halo);
+      const aUx = Math.cos(dirATot);
+      const aUy = Math.sin(dirATot);
+      drawSmoothLabel(ctx, [{ text: 'a', italic: true, vector: true }], {
+        anchorX: tipA.hx,
+        anchorY: tipA.hy,
+        dirX: componentsActive ? aUx + 0.35 * atUx : aUx,
+        dirY: componentsActive ? aUy + 0.35 * atUy : aUy,
+        normalX: radOutX,
+        normalY: radOutY,
+        normalShift: showVel && !componentsActive ? -8 * s : 0,
+        gap: 9 * s,
+        fontSize: fs,
+        color: aColor,
+        halo: theme.halo,
+        adaptDark: true,
+      });
+    }
+
+    // Crisp particle puck on top of arrow origins
+    ctx.save();
+    ctx.fillStyle = theme.isDark ? '#f8fafc' : '#1e293b';
+    ctx.beginPath();
+    ctx.arc(objX, objY, 7 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = theme.paper;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    ctx.restore();
+
     if (Math.abs(state.w) >= MAX_OMEGA - 0.05) {
-      drawMixedText(ctx, cx, 12,
-        [{ text: 'ω', italic: true }, { text: ' capped at ±12 rad/s' }],
-        { fontSize: Math.round(12 * s), color: '#dc2626', align: 'center', baseline: 'top', halo: true });
+      drawMixedText(
+        ctx,
+        cx,
+        14,
+        [{ text: 'ω', italic: true }, { text: ' capped at ±12 rad/s', sans: true }],
+        {
+          fontSize: Math.round(12 * s),
+          color: resolveColor('var(--color-friction)', true),
+          align: 'center',
+          baseline: 'top',
+          halo: theme.halo,
+          adaptDark: true,
+        }
+      );
     }
+  }, [
+    componentsActive,
+    fontsReady,
+    params,
+    showAcc,
+    showStrobe,
+    showVel,
+    stageGen,
+    state,
+    themeRevision,
+  ]);
 
-  }, [state, params, fontsReady, stageGen]);
-
-
-
-  const at     = params.R * params.alpha;
-  const ar     = params.R * state.w * state.w;
-  const a_tot  = Math.sqrt(at * at + ar * ar);
-  const v      = params.R * state.w;
-  const period = Math.abs(state.w) > 0.01 ? 2 * Math.PI / Math.abs(state.w) : Infinity;
+  const at = params.R * params.alpha;
+  const ar = params.R * state.w * state.w;
+  const aTot = Math.hypot(at, ar);
+  const v = params.R * state.w;
+  const isUcm = Math.abs(params.alpha) < 1e-6;
+  const period = Math.abs(state.w) > 0.01 ? (2 * Math.PI) / Math.abs(state.w) : Infinity;
 
   return (
     <SimulationLayout
       title="Uniform vs Non-Uniform Circular Motion"
-      description="2D Dynamics — Radial and tangential acceleration components."
+      description="Compare velocity $\vec{v}$ and net acceleration $\vec{a}$ around a circle, with optional resolution into $\vec{a}_r$ and $\vec{a}_t$."
       slug="circular-motion"
       shareParams={params as unknown as Record<string, unknown>}
       challengeContent={challengeContent}
-
       actionsContent={
         <>
-          <button onClick={toggle}>{isRunning ? 'Pause' : 'Play'}</button>
-          <button className="secondary" onClick={() => stepForward(0.05)} title="Advance 1 frame (+0.05s)">Step</button>
-          <button className="secondary" onClick={reset}>Reset</button>
+          <div className="sim-speed-seg" role="group" aria-label="Playback speed">
+            {SPEED_OPTIONS.map((rate) => (
+              <button
+                key={rate}
+                type="button"
+                className={playbackRate === rate ? 'is-active' : undefined}
+                aria-pressed={playbackRate === rate}
+                onClick={() => setPlaybackRate(rate)}
+                title={`Playback rate ${rate}x`}
+              >
+                {rate}×
+              </button>
+            ))}
+          </div>
+          <button type="button" onClick={toggle}>
+            {isRunning ? 'Pause' : 'Play'}
+          </button>
+          <button type="button" className="secondary" onClick={handleStep} title="Advance by +0.08 s">
+            Step
+          </button>
+          <button type="button" className="secondary" onClick={reset}>
+            Reset
+          </button>
         </>
       }
-
       running={isRunning}
-
       canvasContent={
         <>
-          <div style={{ padding: '10px 16px', borderBottom: '1px solid var(--border-color)', display: 'flex', gap: '12px', fontSize: '13px', background: '#f8fafc', flexWrap: 'wrap', alignItems: 'center' }}>
-            <span style={{ color: 'var(--color-vel)',              fontWeight: 600 }}>→ <InlineMath math="\vec{v}" /></span>
-            <span style={{ color: 'var(--color-accel-radial)',    fontWeight: 600 }}>→ <InlineMath math="\vec{a}_r" /></span>
-            <span style={{ color: 'var(--color-accel-tangential)', fontWeight: 600 }}>→ <InlineMath math="\vec{a}_t" /></span>
-            <span style={{ color: 'var(--color-accel)',           fontWeight: 600 }}>→ <InlineMath math="\vec{a}" /></span>
-            <span style={{ color: '#475569',                      fontWeight: 600 }}>— trail</span>
+          <div className="sim-canvas-legend">
+            {showVel && (
+              <span className="sim-legend-item" style={{ color: 'var(--color-vel)' }}>
+                <span className="sim-legend-swatch" aria-hidden="true" />
+                <InlineMath math="\vec{v}" />
+              </span>
+            )}
+            {showAcc && (
+              <span className="sim-legend-item" style={{ color: 'var(--color-accel)' }}>
+                <span className="sim-legend-swatch" aria-hidden="true" />
+                <InlineMath math="\vec{a}" />
+              </span>
+            )}
+            {componentsActive && (
+              <>
+                <span className="sim-legend-item" style={{ color: 'var(--color-accel-radial)' }}>
+                  <span className="sim-legend-swatch" aria-hidden="true" />
+                  <InlineMath math="\vec{a}_r" />
+                </span>
+                <span className="sim-legend-item" style={{ color: 'var(--color-accel-tangential)' }}>
+                  <span className="sim-legend-swatch" aria-hidden="true" />
+                  <InlineMath math="\vec{a}_t" />
+                </span>
+              </>
+            )}
+            <span className={`sim-regime-badge ${isUcm ? 'is-static' : 'is-kinetic'}`}>
+              {isUcm ? 'Uniform (α = 0)' : 'Non-uniform'}
+            </span>
           </div>
-          <div className="sim-stage" style={{ ['--sim-stage-h' as string]: '420px' }}>
-            <canvas ref={canvasRef} style={{ display: 'block', width: '100%', height: '100%' }} />
+
+          <div className="sim-stage" style={{ ['--sim-stage-h' as string]: '444px' }}>
+            <canvas
+              ref={canvasRef}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerUp}
+              style={{
+                display: 'block',
+                width: '100%',
+                height: '100%',
+                cursor: draggingPuckRef.current ? 'grabbing' : hoverPuck ? 'grab' : 'default',
+                touchAction: 'none',
+              }}
+            />
           </div>
+
+          {showValues && (
+            <div className="sim-canvas-footer">
+              <span>
+                <InlineMath math="\omega" /> = <strong>{state.w.toFixed(2)} rad/s</strong>,{' '}
+                <InlineMath math="|v|" /> = <strong>{Math.abs(v).toFixed(2)} m/s</strong>,{' '}
+                <InlineMath math="T" /> ={' '}
+                <strong>{Number.isFinite(period) ? `${period.toFixed(2)} s` : '∞'}</strong>
+              </span>
+              <span style={{ marginLeft: 'auto' }}>
+                <InlineMath math="a_r" /> = <strong>{ar.toFixed(2)} m/s²</strong>,{' '}
+                <InlineMath math="|a_t|" /> = <strong>{Math.abs(at).toFixed(2)} m/s²</strong>,{' '}
+                <InlineMath math="|\vec{a}|" /> = <strong>{aTot.toFixed(2)} m/s²</strong>
+              </span>
+            </div>
+          )}
         </>
       }
-
       theoryContent={
-        <div style={{ padding: '16px', fontSize: '15px', lineHeight: '1.6' }}>
+        <div style={{ padding: '12px 4px 4px', fontSize: '15px', lineHeight: '1.6' }}>
           <p>
-            An object moving in a circle always has <strong>radial (centripetal) acceleration</strong> <InlineMath math="\vec{a}_r" /> pointing toward the center, which changes the <em>direction</em> of the velocity vector:
+            Circular motion always requires inward <strong>radial (centripetal) acceleration</strong>{' '}
+            <InlineMath math="\vec{a}_r" /> to bend the direction of <InlineMath math="\vec{v}" />:
           </p>
           <BlockMath math="a_r = \frac{v^2}{R} = \omega^2 R" />
           <p>
-            If the object is also speeding up or slowing down, it has <strong>tangential acceleration</strong> <InlineMath math="\vec{a}_t" />, which changes the <em>magnitude</em> of the velocity vector:
+            When angular velocity changes (<InlineMath math="\alpha \neq 0" />),{' '}
+            <strong>tangential acceleration</strong> <InlineMath math="\vec{a}_t" /> changes the speed,
+            and total acceleration is the orthogonal vector sum <InlineMath math="\vec{a} = \vec{a}_r + \vec{a}_t" />:
           </p>
-          <BlockMath math="a_t = \alpha R" />
-          <p>
-            <strong>Interactive:</strong> Set <InlineMath math="\alpha = 0" /> for uniform circular motion (pure centripetal). Set <InlineMath math="\alpha \neq 0" /> and watch the total <InlineMath math="\vec{a}" /> rotate away from the center. The fading trail shows the object's recent path.
-          </p>
+          <BlockMath math="a_t = \alpha R, \qquad |\vec{a}| = \sqrt{a_r^2 + a_t^2}" />
         </div>
       }
-
       controlsContent={
         <>
-          <ControlRow label={<>Radius <InlineMath math="R" /> (m)</>}            name="R"     min="1"  max="10" step="0.5" value={params.R} onChange={handleChange} />
-          <ControlRow label={<>Initial <InlineMath math="\omega_0" /> (rad/s)</>} name="w0"    min="-8" max="8"  step="0.1" value={params.w0} onChange={handleChange} />
-          <ControlRow label={<>Ang accel <InlineMath math="\alpha" /> (rad/s²)</>} name="alpha" min="-2" max="2"  step="0.1" value={params.alpha} onChange={handleChange} />
-        </>
-      }
+          <div className="sim-select-group">
+            <label htmlFor="cm-vec">Vectors</label>
+            <select
+              id="cm-vec"
+              value={vectorView}
+              onChange={(e) => handleVectorViewChange(e.target.value as VectorView)}
+            >
+              <option value="both">Velocity &amp; acceleration</option>
+              <option value="velocity">Velocity only (v)</option>
+              <option value="acceleration">Acceleration only (a)</option>
+            </select>
+          </div>
 
-      metricsContent={
-        <>
-          <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '8px', borderBottom: '1px solid var(--border-color)', marginBottom: '8px' }}>
-            <span className="text-muted">Angular vel <InlineMath math="\omega" /></span>
-            <span style={{ fontWeight: 600 }}>{state.w.toFixed(2)} rad/s</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '8px', borderBottom: '1px solid var(--border-color)', marginBottom: '8px' }}>
-            <span className="text-muted">Tangential vel <InlineMath math="v" /></span>
-            <span style={{ fontWeight: 600, color: 'var(--color-vel)' }}>{Math.abs(v).toFixed(2)} m/s</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '8px', borderBottom: '1px solid var(--border-color)', marginBottom: '8px' }}>
-            <span className="text-muted">Period <InlineMath math="T" /></span>
-            <span style={{ fontWeight: 600 }}>{isFinite(period) ? period.toFixed(2) + ' s' : '∞'}</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '8px', borderBottom: '1px solid var(--border-color)', marginBottom: '8px' }}>
-            <span className="text-muted">Radial accel <InlineMath math="a_r" /></span>
-            <span style={{ fontWeight: 600, color: 'var(--color-accel-radial)' }}>{ar.toFixed(2)} m/s²</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '8px', borderBottom: '1px solid var(--border-color)', marginBottom: '8px' }}>
-            <span className="text-muted">Tangential accel <InlineMath math="a_t" /></span>
-            <span style={{ fontWeight: 600, color: 'var(--color-accel-tangential)' }}>{Math.abs(at).toFixed(2)} m/s²</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span className="text-muted">Total accel <InlineMath math="|\vec{a}|" /></span>
-            <span style={{ fontWeight: 600, color: 'var(--color-accel)' }}>{a_tot.toFixed(2)} m/s²</span>
+          <ControlRow
+            label={
+              <>
+                Radius <InlineMath math="R" /> (m)
+              </>
+            }
+            name="R"
+            min={1}
+            max={10}
+            step={0.5}
+            value={params.R}
+            onChange={handleChange}
+            onReset={() => setParams((p) => ({ ...p, R: DEFAULT_PARAMS.R }))}
+          />
+          <ControlRow
+            label={
+              <>
+                Initial <InlineMath math="\omega_0" /> (rad/s)
+              </>
+            }
+            name="w0"
+            min={-8}
+            max={8}
+            step={0.1}
+            value={params.w0}
+            onChange={handleChange}
+            onReset={() => setParams((p) => ({ ...p, w0: DEFAULT_PARAMS.w0 }))}
+          />
+          <ControlRow
+            label={
+              <>
+                Angular <InlineMath math="\alpha" /> (rad/s²)
+              </>
+            }
+            name="alpha"
+            min={-2}
+            max={2}
+            step={0.1}
+            value={params.alpha}
+            onChange={handleChange}
+            onReset={() => setParams((p) => ({ ...p, alpha: DEFAULT_PARAMS.alpha }))}
+          />
+
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              marginTop: '6px',
+              paddingTop: '6px',
+              borderTop: '1px solid var(--border-color)',
+            }}
+          >
+            <label className="sim-toggle-row">
+              <input
+                type="checkbox"
+                checked={componentsActive}
+                onChange={(e) => handleComponentsToggle(e.target.checked)}
+              />
+              <span>
+                Components (<InlineMath math="\vec{a}_r, \vec{a}_t" />)
+              </span>
+            </label>
+            <label className="sim-toggle-row">
+              <input
+                type="checkbox"
+                checked={showStrobe}
+                onChange={(e) => setShowStrobe(e.target.checked)}
+              />
+              <span>Strobe marks</span>
+            </label>
+            <label className="sim-toggle-row">
+              <input
+                type="checkbox"
+                checked={showValues}
+                onChange={(e) => setShowValues(e.target.checked)}
+              />
+              <span>Show values</span>
+            </label>
           </div>
         </>
       }
@@ -376,20 +694,59 @@ export default function CircularMotion() {
   );
 }
 
-const ControlRow = ({ label, name, min, max, step, value, onChange }: {
+function ControlRow({
+  label,
+  name,
+  min,
+  max,
+  step,
+  value,
+  onChange,
+  onReset,
+}: {
   label: React.ReactNode;
   name: string;
-  min: string;
-  max: string;
-  step: string;
+  min: number;
+  max: number;
+  step: number;
   value: number;
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
-}) => (
-  <div style={{ display: 'grid', gridTemplateColumns: '130px 1fr 70px', gap: '10px', alignItems: 'center', marginBottom: '8px' }}>
-    <label style={{ fontSize: '13px', fontWeight: 500 }}>{label}</label>
-    <input type="range" name={name} min={min} max={max} step={step}
-      value={value} onChange={onChange} />
-    <input type="number" name={name} value={value}
-      onChange={onChange} style={{ fontSize: '13px', padding: '4px 6px' }} />
-  </div>
-);
+  onReset?: () => void;
+}) {
+  return (
+    <div className="sim-control-row">
+      <label htmlFor={`cm-${name}`}>{label}</label>
+      <input
+        id={`cm-${name}`}
+        type="range"
+        name={name}
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={onChange}
+      />
+      <input
+        type="number"
+        name={name}
+        min={min}
+        max={max}
+        step={step}
+        value={Number(value.toFixed(2))}
+        aria-label={`${name} numeric value`}
+        onChange={onChange}
+      />
+      {onReset && (
+        <button
+          type="button"
+          className="sim-param-reset"
+          onClick={onReset}
+          title="Reset parameter to default"
+          aria-label={`Reset ${name}`}
+        >
+          ↺
+        </button>
+      )}
+    </div>
+  );
+}

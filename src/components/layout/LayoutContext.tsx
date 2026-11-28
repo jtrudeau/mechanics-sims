@@ -5,6 +5,8 @@ export type LayoutContextValue = {
   setSidebarCollapsed: (v: boolean | ((prev: boolean) => boolean)) => void;
   wideCanvas: boolean;
   setWideCanvas: (v: boolean | ((prev: boolean) => boolean)) => void;
+  hideValues: boolean;
+  setHideValues: (v: boolean | ((prev: boolean) => boolean)) => void;
 };
 
 export const LayoutContext = createContext<LayoutContextValue | null>(null);
@@ -17,6 +19,8 @@ export function useLayout() {
       setSidebarCollapsed: () => {},
       wideCanvas: false,
       setWideCanvas: () => {},
+      hideValues: false,
+      setHideValues: () => {},
     } satisfies LayoutContextValue;
   }
   return ctx;

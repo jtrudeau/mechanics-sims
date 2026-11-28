@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Lock, Unlock } from 'lucide-react';
 import { useTeacherUnlock } from '../hooks/useTeacherUnlock';
@@ -7,6 +7,7 @@ export function SolutionUnlock({ compact = false }: { compact?: boolean }) {
   const { unlocked, error, unlock, lock } = useTeacherUnlock();
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
+  const inputId = useId();
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -21,7 +22,7 @@ export function SolutionUnlock({ compact = false }: { compact?: boolean }) {
       <div className={`solution-unlock${compact ? ' compact' : ''}`}>
         <p>
           <Unlock size={15} />
-          Hints and worked solutions are visible in this tab.
+          Worked solutions are visible in this tab.
         </p>
         <button type="button" className="secondary" onClick={lock}>
           <Lock size={14} />
@@ -34,11 +35,11 @@ export function SolutionUnlock({ compact = false }: { compact?: boolean }) {
   if (compact) {
     return (
       <form className="solution-unlock compact" onSubmit={submit}>
-        <label className="sr-only" htmlFor="teacher-pass-compact">
+        <label className="sr-only" htmlFor={inputId}>
           Teacher passphrase
         </label>
         <input
-          id="teacher-pass-compact"
+          id={inputId}
           type="password"
           autoComplete="current-password"
           placeholder="Teacher passphrase"
@@ -58,18 +59,18 @@ export function SolutionUnlock({ compact = false }: { compact?: boolean }) {
 
   return (
     <form className="solution-unlock glass-panel" onSubmit={submit}>
-      <h2>Unlock solutions</h2>
+      <h2>Unlock worked solutions</h2>
       <p className="text-muted">
-        Student pages hide hints and worked solutions. Enter the instructor passphrase to
-        reveal them in this browser tab. Close the tab or lock before a student uses this
+        Student hints remain available on practice problems, while full worked solutions require the
+        instructor passphrase in this browser tab. Close the tab or lock before a student uses this
         machine.
       </p>
       <div className="solution-unlock-row">
-        <label className="sr-only" htmlFor="teacher-pass">
+        <label className="sr-only" htmlFor={inputId}>
           Teacher passphrase
         </label>
         <input
-          id="teacher-pass"
+          id={inputId}
           type="password"
           autoComplete="current-password"
           placeholder="Passphrase"
@@ -89,8 +90,8 @@ export function SolutionUnlock({ compact = false }: { compact?: boolean }) {
 export function SolutionsLockedNote() {
   return (
     <p className="solutions-locked-note">
-      Hints and worked solutions are hidden.{' '}
-      <Link to="/for-teachers">Teachers can unlock them here.</Link>
+      Hints are open to students. Worked solutions stay hidden until{' '}
+      <Link to="/for-teachers">unlocked by a teacher</Link>.
     </p>
   );
 }

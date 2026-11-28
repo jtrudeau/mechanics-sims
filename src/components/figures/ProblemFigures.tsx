@@ -75,22 +75,21 @@ function Frame({
 function TwoStageMotion() {
   return (
     <Frame viewBox="0 0 420 150">
-      <line x1="30" y1="88" x2="390" y2="88" stroke={INK} strokeWidth="1.4" markerEnd="url(#ah-ink)" />
-      <FigMath x={400} y={92} math="x" w={28} h={24} />
+      <line x1="30" y1="88" x2="395" y2="88" stroke={INK} strokeWidth="1.4" markerEnd="url(#ah-ink)" />
+      <FigMath x={403} y={92} math="x" w={24} h={24} />
       {[30, 130, 270, 370].map((x) => (
         <line key={x} x1={x} y1="82" x2={x} y2="94" stroke={INK} strokeWidth="1.4" />
       ))}
-      <rect x="36" y="54" width="18" height="12" rx="2" fill="#e2e8f0" stroke={INK} strokeWidth="1.2" />
-      <circle cx="40" cy="70" r="4" fill={INK} />
-      <circle cx="50" cy="70" r="4" fill={INK} />
-      <FigMath x={80} y={40} math="a=+2.0\,\mathrm{m/s}^2" w={150} />
-      <FigMath x={188} y={40} math="v=\mathrm{const}" w={110} />
-      <FigMath x={292} y={40} math="a=-3.0\,\mathrm{m/s}^2" w={150} />
-      <path d="M 40 78 L 40 50" stroke={ACCENT} strokeWidth="1.1" fill="none" />
-      <text x="80" y="112" className="fig-label">0</text>
-      <text x="130" y="112" className="fig-label">4.0 s</text>
-      <text x="270" y="112" className="fig-label">10.0 s</text>
-      <text x="368" y="112" className="fig-label">stop</text>
+      <rect x="21" y="56" width="18" height="12" rx="2" fill="#e2e8f0" stroke={INK} strokeWidth="1.2" />
+      <circle cx="25" cy="72" r="3.8" fill={INK} />
+      <circle cx="35" cy="72" r="3.8" fill={INK} />
+      <FigMath x={80} y={40} math="a=+2.0\,\mathrm{m/s}^2" anchor="middle" w={140} />
+      <FigMath x={200} y={40} math="v=\mathrm{const}" anchor="middle" w={100} />
+      <FigMath x={320} y={40} math="a=-3.0\,\mathrm{m/s}^2" anchor="middle" w={140} />
+      <text x="30" y="112" textAnchor="middle" className="fig-label">0 s</text>
+      <text x="130" y="112" textAnchor="middle" className="fig-label">4.0 s</text>
+      <text x="270" y="112" textAnchor="middle" className="fig-label">10.0 s</text>
+      <text x="370" y="112" textAnchor="middle" className="fig-label">stop</text>
       <text x="210" y="138" className="fig-caption">from rest · three successive stages</text>
     </Frame>
   );
@@ -243,15 +242,22 @@ function DiskUnwinding() {
 
 function XtParticle() {
   return (
-    <Frame viewBox="0 0 360 180">
-      <line x1="40" y1="150" x2="330" y2="150" stroke={INK} strokeWidth="1.3" markerEnd="url(#ah-ink)" />
-      <line x1="40" y1="150" x2="40" y2="24" stroke={INK} strokeWidth="1.3" markerEnd="url(#ah-ink)" />
-      <FigMath x={338} y={154} math="t" w={24} />
-      <FigMath x={18} y={22} math="x" w={24} />
-      <path d="M 40 150 Q 110 20 180 70 T 300 150" fill="none" stroke={ACCENT} strokeWidth="2" />
-      <circle cx="180" cy="70" r="4" fill={ACCENT} />
-      <FigMath x={196} y={60} math="t=2\,\mathrm{s}" w={80} />
-      <FigMath x={180} y={24} math="x(t)=4t-t^2\ \text{(SI)}" anchor="middle" w={180} />
+    <Frame viewBox="0 0 360 185">
+      <line x1="44" y1="146" x2="332" y2="146" stroke={INK} strokeWidth="1.3" markerEnd="url(#ah-ink)" />
+      <line x1="44" y1="168" x2="44" y2="24" stroke={INK} strokeWidth="1.3" markerEnd="url(#ah-ink)" />
+      <FigMath x={340} y={150} math="t" w={24} />
+      <FigMath x={22} y={24} math="x" w={24} />
+      {/* Exact quadratic Bézier for x(t) = 4t - t^2: (0,0)->(44,146), apex (2,4)->(164,58), root (4,0)->(284,146), (5,-5)->(314,170) */}
+      <line x1="164" y1="58" x2="164" y2="146" stroke={MUTED} strokeWidth="1" strokeDasharray="3 3" />
+      <line x1="44" y1="58" x2="164" y2="58" stroke={MUTED} strokeWidth="1" strokeDasharray="3 3" />
+      <path d="M 44 146 Q 164 -30 284 146" fill="none" stroke={ACCENT} strokeWidth="2.1" />
+      <path d="M 284 146 Q 299 168 314 176" fill="none" stroke={ACCENT} strokeWidth="2.1" strokeDasharray="4 3" />
+      <circle cx="164" cy="58" r="4" fill={ACCENT} />
+      <text x="44" y="162" textAnchor="end" dx="-5" className="fig-label">0</text>
+      <text x="164" y="163" textAnchor="middle" className="fig-label">2.0 s</text>
+      <text x="284" y="163" textAnchor="middle" className="fig-label">4.0 s</text>
+      <text x="37" y="62" textAnchor="end" className="fig-label">4.0 m</text>
+      <FigMath x={190} y={26} math="x(t)=4t-t^2\ \text{(SI)}" anchor="middle" w={180} />
     </Frame>
   );
 }

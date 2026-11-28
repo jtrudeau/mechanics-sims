@@ -60,30 +60,6 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="home-flow">
-        <div className="home-flow-step">
-          <span className="home-flow-num">1</span>
-          <div>
-            <strong>Predict</strong>
-            <p className="text-muted">State an expected outcome before adjusting a control.</p>
-          </div>
-        </div>
-        <div className="home-flow-step">
-          <span className="home-flow-num">2</span>
-          <div>
-            <strong>Observe</strong>
-            <p className="text-muted">Compare the canvas and Live Dynamics with your prediction.</p>
-          </div>
-        </div>
-        <div className="home-flow-step">
-          <span className="home-flow-num">3</span>
-          <div>
-            <strong>Explain</strong>
-            <p className="text-muted">Use Tips &amp; practice to refine the physical argument.</p>
-          </div>
-        </div>
-      </section>
-
       <section id="simulations" className="home-sims">
         <div className="home-section-head">
           <h2>Simulations</h2>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Lightbulb, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Play, CheckCircle2, AlertCircle, Sparkles } from 'lucide-react';
+import { Lightbulb, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Play, CheckCircle2, AlertCircle } from 'lucide-react';
 import { MathText } from '../MathText';
 import type { PredictionChallenge } from '../../content/predictionChallenges';
 
@@ -44,7 +44,7 @@ export function PredictionGate({
     }
     setRevealed((prev) => ({ ...prev, [current.id]: true }));
     setAppliedNotice(true);
-    setTimeout(() => setAppliedNotice(false), 3500);
+    setTimeout(() => setAppliedNotice(false), 3000);
   };
 
   const nextChallenge = () => {
@@ -65,16 +65,18 @@ export function PredictionGate({
     return (
       <div className="sim-challenge-minimized" onClick={() => setExpanded(true)}>
         <div className="sim-challenge-min-left">
-          <Lightbulb size={16} className="text-amber-500" />
-          <span className="sim-challenge-min-badge">Predict &amp; Test</span>
-          <span className="sim-challenge-min-title">{current.topicTitle}: Concept Challenge</span>
+          <Lightbulb size={16} className="sim-challenge-bulb" />
+          <span className="sim-challenge-min-badge">Prediction</span>
+          <span className="sim-challenge-min-title">
+            <MathText text={current.topicTitle} />
+          </span>
         </div>
         <button
           type="button"
           className="sim-challenge-toggle-btn"
-          aria-label="Expand concept challenge"
+          aria-label="Expand prediction check"
         >
-          <span>Open Challenge</span>
+          <span>Predict &amp; test</span>
           <ChevronDown size={15} />
         </button>
       </div>
@@ -85,16 +87,10 @@ export function PredictionGate({
     <div className="sim-challenge-gate">
       <div className="sim-challenge-header">
         <div className="sim-challenge-header-left">
-          <div className="sim-challenge-icon-box">
-            <Lightbulb size={17} />
-          </div>
-          <div>
-            <div className="sim-challenge-tags">
-              <span className="sim-challenge-pill">Predict · Observe · Explain</span>
-              <span className="sim-challenge-subtag">{current.topicTitle}</span>
-            </div>
-            <h3 className="sim-challenge-heading">Concept Challenge</h3>
-          </div>
+          <span className="sim-challenge-pill">Prediction check</span>
+          <h3 className="sim-challenge-heading">
+            <MathText text={current.topicTitle} />
+          </h3>
         </div>
 
         <div className="sim-challenge-header-right">
@@ -105,7 +101,7 @@ export function PredictionGate({
                 className="sim-challenge-nav-btn"
                 disabled={challengeIdx === 0}
                 onClick={prevChallenge}
-                title="Previous challenge"
+                title="Previous question"
               >
                 <ChevronLeft size={16} />
               </button>
@@ -117,7 +113,7 @@ export function PredictionGate({
                 className="sim-challenge-nav-btn"
                 disabled={challengeIdx === challenges.length - 1}
                 onClick={nextChallenge}
-                title="Next challenge"
+                title="Next question"
               >
                 <ChevronRight size={16} />
               </button>
@@ -127,9 +123,9 @@ export function PredictionGate({
             type="button"
             className="sim-challenge-minimize-btn"
             onClick={() => setExpanded(false)}
-            title="Minimize challenge"
+            title="Collapse prediction check"
           >
-            <span>Minimize</span>
+            <span>Hide</span>
             <ChevronUp size={15} />
           </button>
         </div>
@@ -145,13 +141,18 @@ export function PredictionGate({
             const isSelected = selectedOptId === opt.id;
             let statusClass = '';
             if (isSelected) {
-              statusClass = opt.isCorrect ? ' selected-correct' : ' selected-incorrect';
+              if (!explanationVisible) {
+                statusClass = ' is-selected';
+              } else {
+                statusClass = opt.isCorrect ? ' selected-correct' : ' selected-incorrect';
+              }
             }
 
             return (
               <button
                 key={opt.id}
                 type="button"
+                aria-pressed={isSelected}
                 className={`sim-challenge-option${statusClass}`}
                 onClick={() => handleSelect(opt.id)}
               >
@@ -174,18 +175,32 @@ export function PredictionGate({
                 : 'is-pending'
             }`}
           >
-            {explanationVisible && (
+            {!explanationVisible ? (
+              <div className="sim-challenge-pending-row">
+                <span className="sim-challenge-pending-note">
+                  Option <strong>{selectedOpt.id}</strong> selected — run the setup on the canvas above to test your prediction.
+                </span>
+                <button
+                  type="button"
+                  className="btn-apply-challenge-test"
+                  onClick={handleApply}
+                >
+                  <Play size={15} />
+                  <span>Apply Setup &amp; Run</span>
+                </button>
+              </div>
+            ) : (
               <>
                 <div className="sim-challenge-feedback-head">
                   {selectedOpt.isCorrect ? (
                     <>
-                      <CheckCircle2 size={18} className="text-emerald-600" />
-                      <span className="feedback-status-text correct">Correct Prediction!</span>
+                      <CheckCircle2 size={18} className="feedback-icon-correct" />
+                      <span className="feedback-status-text correct">Matches the physical model</span>
                     </>
                   ) : (
                     <>
-                      <AlertCircle size={18} className="text-amber-600" />
-                      <span className="feedback-status-text review">Concept Insight:</span>
+                      <AlertCircle size={18} className="feedback-icon-review" />
+                      <span className="feedback-status-text review">Compare with the simulation</span>
                     </>
                   )}
                 </div>
@@ -193,28 +208,25 @@ export function PredictionGate({
                 <p className="sim-challenge-explanation">
                   <MathText text={selectedOpt.explanation} />
                 </p>
+
+                <div className="sim-challenge-action-row">
+                  <div className="sim-challenge-observe-hint">
+                    <span>
+                      <strong>On the canvas:</strong> <MathText text={current.observePrompt} />
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="btn-apply-challenge-test"
+                    onClick={handleApply}
+                  >
+                    <Play size={15} />
+                    <span>{appliedNotice ? 'Running setup' : 'Apply Setup & Run Again'}</span>
+                  </button>
+                </div>
               </>
             )}
-
-            <div className="sim-challenge-action-row">
-              {explanationVisible && (
-                <div className="sim-challenge-observe-hint">
-                  <Sparkles size={15} />
-                  <span>
-                    <strong>Observe:</strong> <MathText text={current.observePrompt} />
-                  </span>
-                </div>
-              )}
-
-              <button
-                type="button"
-                className="btn-apply-challenge-test"
-                onClick={handleApply}
-              >
-                <Play size={15} />
-                <span>{appliedNotice ? '✓ Setup Applied & Testing!' : 'Apply Setup & Test in Sim'}</span>
-              </button>
-            </div>
           </div>
         )}
       </div>

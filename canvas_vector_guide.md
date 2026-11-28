@@ -89,12 +89,35 @@ To standardise the visual composition, labels placed at the tips of vector arrow
 
 | Vector Direction | `align` | `baseline` | Label Offset (Pixel Coordinate) |
 | :--- | :--- | :--- | :--- |
-| **Upwards** ($\vec{F}_N$, etc.) | `'center'` | `'bottom'` | `(tip.hx, tip.hy - 12)` |
+| **Upwards** ($\vec{F}_N$ / $\vec{N}$, etc.) | `'center'` | `'bottom'` | `(tip.hx, tip.hy - 12)` |
 | **Downwards** ($\vec{F}_g$, etc.) | `'center'` | `'top'` | `(tip.hx, tip.hy + 12)` |
 | **Rightwards** ($\vec{F}_{\text{app}}$, etc.) | `'left'` | `'middle'` | `(tip.hx + 12, tip.hy)` |
 | **Leftwards** ($\vec{f}$, etc.) | `'right'` | `'middle'` | `(tip.hx - 12, tip.hy)` |
 
+> **Gravitational Force Symbol Rule (`203-SN1-RE`):** Always label gravitational force vectors as $\vec{F}_g$ (or $\vec{F}_{g,c}, \vec{F}_{g,h}$ / $\vec{F}_{g,1}, \vec{F}_{g,2}$ in multi-body diagrams), never $m\vec{g}$. Reserve $mg$ for scalar magnitude substitutions in equations and readouts.
+
 Arrows that are not axis-aligned use `placeTipLabel(tipX, tipY, angle, gap)`. The anchor moves `gap` pixels past the tip, and `align` / `baseline` follow the same four cases, using whichever of the horizontal and vertical components is larger. `placeLabelBeyond` applies that rule and also keeps the label at least `minReach` pixels from the body, so a short arrow cannot leave the symbol on the mass. A perpendicular shift separates parallel arrows such as \(\vec{v}\) and \(\vec{a}_t\). `placeLabelBeside` grows the glyph along the shaft normal when the space past the tip is already occupied, as with \(\vec{a}_r\) inside a circle.
+
+### Obstacle-Aware Scene Layout (`createSceneLayout`)
+For multi-body scenes with pulleys, strings, walls, or variable-length vectors, create a per-frame layout solver:
+```typescript
+const scene = createSceneLayout(width, height, 10 * s);
+scene.addBox(cartLeft, cartTop, cartW, cartH, 6 * s);
+scene.addCircle(pulleyX, stringY, pulleyR, 6 * s);
+scene.addSegment(cartRight, stringY, pulleyX, stringY, 5 * s);
+
+scene.drawVectorWithLabel(ctx, {
+  x: cartRight,
+  y: stringY,
+  len: tensionLen,
+  angle: 0,
+  color: 'var(--color-force-app)',
+  label: [{ text: 'T', italic: true, vector: true }],
+  fontSize: Math.round(18 * s),
+  adaptDark: true,
+});
+```
+`createSceneLayout` measures exact KaTeX math glyph bounds (`measureMixedText`, including `\vec{}` harpoon height, subscripts, and superscripts), prefers clean past-tip placement when unobstructed, and steps onto clear normal lanes whenever a body, string, pulley, border, or earlier label comes near.
 
 ---
 

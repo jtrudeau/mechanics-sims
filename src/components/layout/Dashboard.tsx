@@ -192,25 +192,26 @@ const Sidebar = ({
           display: 'flex',
           alignItems: 'center',
           justifyContent: collapsed ? 'center' : 'space-between',
-          padding: collapsed ? '0 0 24px 0' : '0 16px 24px 16px',
+          gap: '8px',
+          padding: collapsed ? '0 0 24px 0' : '0 12px 22px 14px',
           overflow: 'hidden',
           whiteSpace: 'nowrap',
         }}
       >
         {!collapsed && (
-          <div>
+          <div style={{ minWidth: 0 }}>
             <h2
               style={{
-                fontSize: '15px',
+                fontSize: '14px',
                 color: 'var(--primary)',
                 margin: 0,
                 display: 'flex',
                 alignItems: 'center',
-                gap: '8px',
+                gap: '6px',
               }}
             >
-              <Box size={18} />
-              SN1 Mechanics
+              <Box size={16} style={{ flexShrink: 0 }} />
+              <span>SN1 Mechanics</span>
             </h2>
             <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
               Interactive Physics
@@ -258,16 +259,37 @@ const Sidebar = ({
 export const Dashboard = () => {
   const location = useLocation();
   const onSim = location.pathname.startsWith('/simulations/');
-  const embed = new URLSearchParams(location.search).get('embed') === '1';
-  const [theme, setTheme] = useState<ThemeName>(() => readTheme());
+  const search = new URLSearchParams(location.search);
+  const embed = search.get('embed') === '1';
+  const urlTheme = search.get('theme');
+  const [theme, setTheme] = useState<ThemeName>(() =>
+    urlTheme === 'dark' || urlTheme === 'light' ? urlTheme : readTheme()
+  );
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [wideCanvas, setWideCanvas] = useState(false);
+  const [hideValues, setHideValues] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const title = useMemo(() => pageTitle(location.pathname), [location.pathname]);
 
   useEffect(() => {
+    if (urlTheme === 'dark' || urlTheme === 'light') {
+      setTheme(urlTheme);
+    }
+  }, [urlTheme]);
+
+  useEffect(() => {
     applyTheme(theme);
   }, [theme]);
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'sn1-theme' && (e.newValue === 'dark' || e.newValue === 'light')) {
+        setTheme(e.newValue);
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
 
   useEffect(() => {
     setMobileOpen(false);
@@ -283,7 +305,14 @@ export const Dashboard = () => {
     return () => window.removeEventListener('keydown', onKey);
   }, [mobileOpen]);
 
-  const layoutValue = { sidebarCollapsed, setSidebarCollapsed, wideCanvas, setWideCanvas };
+  const layoutValue = {
+    sidebarCollapsed,
+    setSidebarCollapsed,
+    wideCanvas,
+    setWideCanvas,
+    hideValues,
+    setHideValues,
+  };
 
   if (embed) {
     return (
@@ -319,6 +348,14 @@ export const Dashboard = () => {
               {mobileOpen ? <X size={18} /> : <Menu size={18} />}
             </button>
             <div className="mobile-topbar-title">{title}</div>
+            <button
+              type="button"
+              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+              className="icon-btn"
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            >
+              {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+            </button>
             <span className="mobile-topbar-badge">SN1</span>
           </header>
 

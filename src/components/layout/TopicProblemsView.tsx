@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { MathText } from '../MathText';
-import { SolutionUnlock, SolutionsLockedNote } from '../SolutionUnlock';
 import { problemSets, isMultiStep } from '../../content/problemSets';
 import { useTeacherUnlock } from '../../hooks/useTeacherUnlock';
 import {
@@ -46,19 +45,14 @@ export function TopicProblemsView({
 
   return (
     <div className="problems-page in-topic-hub" style={{ padding: 0 }}>
-      <header className="glass-panel problems-hero" style={{ marginTop: 0 }}>
+      <header className="glass-panel problems-hero" style={{ marginTop: 24 }}>
         <p className="home-eyebrow">Practice &amp; Homework</p>
         <h2>{set.title}</h2>
         <p className="home-lede textbook-font">
-          <MathText text={set.blurb} /> Work numerically or by multiple choice. Hints and board-style worked solutions remain
-          locked until unlocked by your teacher.
+          <MathText text={set.blurb} /> Work numerically or by multiple choice. Hints are available
+          on each item, while full worked solutions require teacher unlock above.
         </p>
       </header>
-
-      <div style={{ marginTop: 20 }}>
-        {!unlocked && <SolutionsLockedNote />}
-        <SolutionUnlock compact />
-      </div>
 
       <section className="problem-set-block" style={{ marginTop: 20 }}>
         <ol className="problems-list">

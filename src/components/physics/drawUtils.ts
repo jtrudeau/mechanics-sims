@@ -12,16 +12,102 @@ export const CSS_VAR_FALLBACKS: Record<string, string> = {
   '--color-accel-tangential': '#9f1239'  // Warm Vermillion
 };
 
-// Resolves a CSS variable color string like 'var(--color-gravity)' to its actual hex/rgb value
-export function resolveColor(color: string): string {
+export const DARK_CSS_VAR_OVERRIDES: Record<string, string> = {
+  '--color-force-app': '#7dd3fc',       // High-luminance sky cyan (11.8:1 on #0b0f17)
+  '--color-friction': '#fda4af',        // Luminous coral-rose (9.6:1 on #0b0f17)
+  '--color-normal': '#5eead4',          // Bright mint-teal (13.2:1 on #0b0f17)
+  '--color-gravity': '#d8b4fe',         // Bright lavender-plum (10.6:1 on #0b0f17)
+  '--color-vel': '#6ee7b7',             // Bright emerald (12.9:1 on #0b0f17)
+  '--color-accel': '#fbbf24',           // Luminous amber-gold, distinct from gravity (12.2:1)
+  '--color-accel-radial': '#fdba74',    // Bright apricot-orange (11.4:1)
+  '--color-accel-tangential': '#f9a8d4' // Bright rose-magenta (10.5:1)
+};
+
+export interface CanvasTheme {
+  isDark: boolean;
+  paper: string;
+  gridMajor: string;
+  gridMinor: string;
+  halo: string;
+  ink: string;
+  inkMuted: string;
+  axis: string;
+  zeroLine: string;
+  surfaceFill: string;
+  surfaceStroke: string;
+  hatch: string;
+  badgeBg: string;
+  badgeBorder: string;
+}
+
+/**
+ * Returns explicit hex colors for Canvas 2D rendering in light or dark mode.
+ * Never pass CSS `light-dark(...)` strings directly to Canvas 2D fillStyle/strokeStyle.
+ */
+export function getCanvasTheme(): CanvasTheme {
+  const isDark =
+    typeof document !== 'undefined' &&
+    document.documentElement.dataset.theme === 'dark';
+
+  if (isDark) {
+    return {
+      isDark: true,
+      paper: '#0b0f17',
+      gridMajor: '#1e293b',
+      gridMinor: '#131b29',
+      halo: '#0b0f17',
+      ink: '#f8fafc',
+      inkMuted: '#cbd5e1',
+      axis: '#94a3b8',
+      zeroLine: '#475569',
+      surfaceFill: '#1e293b',
+      surfaceStroke: '#cbd5e1',
+      hatch: '#475569',
+      badgeBg: '#1e293b',
+      badgeBorder: '#64748b',
+    };
+  }
+
+  return {
+    isDark: false,
+    paper: '#fcfdfd',
+    gridMajor: '#e2e8f0',
+    gridMinor: '#f4f7fa',
+    halo: '#fcfdfd',
+    ink: '#0f172a',
+    inkMuted: '#475569',
+    axis: '#94a3b8',
+    zeroLine: '#cbd5e1',
+    surfaceFill: '#f1f5f9',
+    surfaceStroke: '#64748b',
+    hatch: '#cbd5e1',
+    badgeBg: '#f8fafc',
+    badgeBorder: '#cbd5e1',
+  };
+}
+
+// Resolves a CSS variable color string like 'var(--color-gravity)' to its actual hex/rgb value.
+// When adaptDark is false (light-paper canvas), always keep dark-ink fallbacks even if UI is in dark mode.
+export function resolveColor(color: string, adaptDark = false): string {
   if (!color) return color;
   if (color.startsWith('var(')) {
     const match = color.match(/var\(([^)]+)\)/);
     if (match) {
-      const varName = match[1].trim();
+      const varName = match[1].split(',')[0].trim();
+      const uiDark =
+        typeof document !== 'undefined' &&
+        document.documentElement.dataset.theme === 'dark';
+      if (uiDark) {
+        if (adaptDark && DARK_CSS_VAR_OVERRIDES[varName]) {
+          return DARK_CSS_VAR_OVERRIDES[varName];
+        }
+        if (!adaptDark && CSS_VAR_FALLBACKS[varName]) {
+          return CSS_VAR_FALLBACKS[varName];
+        }
+      }
       if (typeof window !== 'undefined' && window.getComputedStyle) {
         const val = window.getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
-        if (val) return val;
+        if (val && !val.startsWith('light-dark(')) return val;
       }
       return CSS_VAR_FALLBACKS[varName] || '#000000';
     }
@@ -155,7 +241,7 @@ export function sceneScale(width: number, height: number) {
 /** Size a canvas to its parent stage and return CSS-pixel dimensions plus a scene scale. */
 export function fitStage(canvas: HTMLCanvasElement, fallbackH = 420) {
   const parent = canvas.parentElement;
-  const w = Math.max(1, Math.round(parent?.clientWidth ?? 640));
+  const w = Math.max(1, Math.round(parent?.clientWidth || 640));
   const h = Math.max(1, Math.round(parent?.clientHeight || fallbackH));
   const ctx = scaleCanvas(canvas, w, h);
   return { ctx, w, h, s: sceneScale(w, h) };
@@ -168,9 +254,98 @@ export function fitStage(canvas: HTMLCanvasElement, fallbackH = 420) {
 export type TextSeg = { 
   text: string; 
   italic?: boolean; 
-  vector?: boolean;    // If true, draws a neat textbook vector arrow above the character
-  subscript?: boolean; // If true, renders smaller and offset downwards for math subscripts
+  vector?: boolean;      // Draws a proportional LaTeX harpoon accent above the glyph
+  subscript?: boolean;   // Smaller downward-offset math subscript
+  superscript?: boolean; // Smaller upward-offset math superscript
+  sans?: boolean;        // Explicit UI prose opt-in; default upright uses KaTeX_Main serif
 };
+
+export interface Box2D {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+export interface MixedTextMetrics {
+  width: number;
+  ascent: number;
+  descent: number;
+}
+
+function segFontSpec(seg: TextSeg, fontSize: number): { font: string; size: number } {
+  const isScript = Boolean(seg.subscript || seg.superscript);
+  const size = isScript ? Math.max(9.5, fontSize * 0.74) : fontSize;
+  if (seg.italic) {
+    return {
+      font: `italic ${size}px "KaTeX_Math", "STIX Two Text", "Times New Roman", serif`,
+      size,
+    };
+  }
+  if (seg.sans) {
+    return {
+      font: `500 ${size}px "Inter", system-ui, -apple-system, sans-serif`,
+      size,
+    };
+  }
+  return {
+    font: `${size}px "KaTeX_Main", "STIX Two Text", "Times New Roman", serif`,
+    size,
+  };
+}
+
+export function measureMixedText(
+  ctx: CanvasRenderingContext2D,
+  segments: TextSeg[],
+  fontSize = 16,
+): MixedTextMetrics {
+  ctx.save();
+  let width = 0;
+  let hasVec = false;
+  let hasSub = false;
+  let hasSup = false;
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
+    const { font, size } = segFontSpec(seg, fontSize);
+    ctx.font = font;
+    const w = ctx.measureText(seg.text).width;
+    // Small italic slant overhang pad when followed by non-italic or vector end
+    const overhang = seg.italic ? size * 0.06 : 0;
+    width += w + overhang;
+    if (seg.vector) hasVec = true;
+    if (seg.subscript) hasSub = true;
+    if (seg.superscript) hasSup = true;
+  }
+  ctx.restore();
+
+  const ascent = fontSize * (0.52 + (hasVec ? 0.34 : 0) + (hasSup ? 0.24 : 0));
+  const descent = fontSize * (0.48 + (hasSub ? 0.26 : 0));
+  return { width, ascent, descent };
+}
+
+export function mixedTextBounds(
+  x: number,
+  y: number,
+  align: CanvasTextAlign,
+  baseline: CanvasTextBaseline,
+  metrics: MixedTextMetrics,
+): Box2D {
+  let left = x;
+  if (align === 'center') left = x - metrics.width / 2;
+  else if (align === 'right') left = x - metrics.width;
+
+  let top = y - metrics.ascent;
+  let bottom = y + metrics.descent;
+  if (baseline === 'top' || baseline === 'hanging') {
+    top = y - (metrics.ascent - metrics.descent) * 0.25;
+    bottom = top + metrics.ascent + metrics.descent;
+  } else if (baseline === 'bottom' || baseline === 'alphabetic' || baseline === 'ideographic') {
+    bottom = y + Math.max(0, metrics.descent - metrics.ascent * 0.35);
+    top = bottom - (metrics.ascent + metrics.descent);
+  }
+
+  return { left, top, right: left + metrics.width, bottom };
+}
 
 /**
  * Anchor a vector label just past an arrow tip.
@@ -259,28 +434,36 @@ export function drawMixedText(
     baseline?: CanvasTextBaseline;
     halo?: boolean | string;
     haloWidth?: number;
+    adaptDark?: boolean;
   } = {}
 ) {
-  const { fontSize = 16, color = '#334155', align = 'left', baseline = 'middle', halo = false, haloWidth = 3.5 } = opts;
-  const resolvedColor = resolveColor(color);
-  const haloColor = typeof halo === 'string' ? resolveColor(halo) : '#ffffff';
-
-  const getSegFont = (seg: TextSeg) => {
-    const size = seg.subscript ? fontSize * 0.75 : fontSize;
-    return seg.italic
-      ? `italic ${size}px "KaTeX_Math", "KaTeX_Main", serif`
-      : `${size}px "KaTeX_Main", "Inter", sans-serif`;
-  };
+  const {
+    fontSize = 16,
+    color = '#334155',
+    align = 'left',
+    baseline = 'middle',
+    halo = false,
+    haloWidth = 3.8,
+    adaptDark = false,
+  } = opts;
+  const resolvedColor = resolveColor(color, adaptDark);
+  const haloColor =
+    typeof halo === 'string'
+      ? resolveColor(halo, adaptDark)
+      : adaptDark
+        ? getCanvasTheme().halo
+        : '#ffffff';
 
   ctx.save();
   ctx.fillStyle = resolvedColor;
   ctx.textBaseline = baseline;
 
-  // Measure total width
+  // Measure total width including slight italic slant overhang
   let totalW = 0;
   for (const seg of segments) {
-    ctx.font = getSegFont(seg);
-    totalW += ctx.measureText(seg.text).width;
+    const { font, size } = segFontSpec(seg, fontSize);
+    ctx.font = font;
+    totalW += ctx.measureText(seg.text).width + (seg.italic ? size * 0.05 : 0);
   }
 
   let startX = x;
@@ -289,10 +472,13 @@ export function drawMixedText(
 
   let curX = startX;
   for (const seg of segments) {
-    ctx.font = getSegFont(seg);
-    
-    // Draw subscript offset downwards
-    const curY = seg.subscript ? y + fontSize * 0.25 : y;
+    const { font, size: curFontSize } = segFontSpec(seg, fontSize);
+    ctx.font = font;
+
+    // Subscript / superscript vertical offsets matched to KaTeX ratios
+    let curY = y;
+    if (seg.subscript) curY = y + fontSize * 0.25;
+    else if (seg.superscript) curY = y - fontSize * 0.34;
 
     if (halo) {
       ctx.save();
@@ -307,24 +493,24 @@ export function drawMixedText(
 
     const textWidth = ctx.measureText(seg.text).width;
 
-    // Draw tiny vector arrow above the character if vector flag is true
+    // Draw proportional LaTeX harpoon vector accent above the character
     if (seg.vector) {
-      const curFontSize = seg.subscript ? fontSize * 0.7 : fontSize;
-      const refY = seg.subscript ? curY : y;
+      const refY = seg.subscript || seg.superscript ? curY : y;
       let arrowY = refY - curFontSize * 0.5;
       if (baseline === 'middle') {
-        arrowY = refY - curFontSize * 0.65;
+        arrowY = refY - curFontSize * 0.66;
       } else if (baseline === 'bottom' || baseline === 'alphabetic') {
-        arrowY = refY - curFontSize * 1.05;
+        arrowY = refY - curFontSize * 1.06;
       } else if (baseline === 'top') {
         arrowY = refY - curFontSize * 0.2;
       }
 
-      const arrowW = Math.max(8, textWidth * 0.7);
+      const arrowW = Math.max(8.5, textWidth * 0.74);
       let arrowX = curX + (textWidth - arrowW) / 2;
       if (seg.italic) {
-        arrowX += curFontSize * 0.15;
+        arrowX += curFontSize * 0.14;
       }
+      const vecStroke = Math.max(1.15, curFontSize * 0.072);
 
       if (halo) {
         ctx.save();
@@ -338,7 +524,7 @@ export function drawMixedText(
         ctx.stroke();
 
         ctx.beginPath();
-        ctx.moveTo(arrowX + arrowW - curFontSize * 0.18, arrowY - curFontSize * 0.13);
+        ctx.moveTo(arrowX + arrowW - curFontSize * 0.19, arrowY - curFontSize * 0.14);
         ctx.lineTo(arrowX + arrowW, arrowY);
         ctx.stroke();
         ctx.restore();
@@ -346,7 +532,7 @@ export function drawMixedText(
 
       ctx.save();
       ctx.strokeStyle = resolvedColor;
-      ctx.lineWidth = 1.0;
+      ctx.lineWidth = vecStroke;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
 
@@ -356,20 +542,508 @@ export function drawMixedText(
       ctx.lineTo(arrowX + arrowW, arrowY);
       ctx.stroke();
 
-      // Head (LaTeX style open arrow - single upper barb)
+      // Head (LaTeX open harpoon - single upper barb)
       ctx.beginPath();
-      ctx.moveTo(arrowX + arrowW - curFontSize * 0.18, arrowY - curFontSize * 0.13);
+      ctx.moveTo(arrowX + arrowW - curFontSize * 0.19, arrowY - curFontSize * 0.14);
       ctx.lineTo(arrowX + arrowW, arrowY);
       ctx.stroke();
 
       ctx.restore();
     }
 
-    curX += textWidth;
+    curX += textWidth + (seg.italic ? curFontSize * 0.05 : 0);
   }
 
   ctx.restore();
   return totalW;
+}
+
+/**
+ * Draw a math-typeset label whose center follows a C^∞ smooth offset from (anchorX, anchorY)
+ * along direction (dirX, dirY), with an optional perpendicular nudge (normalX, normalY).
+ * Uses fixed center/middle alignment so continuously rotating vectors never jump across quadrants.
+ */
+export function drawSmoothLabel(
+  ctx: CanvasRenderingContext2D,
+  segments: TextSeg[],
+  opts: {
+    anchorX: number;
+    anchorY: number;
+    dirX: number;
+    dirY: number;
+    gap?: number;
+    normalX?: number;
+    normalY?: number;
+    normalShift?: number;
+    fontSize?: number;
+    color?: string;
+    halo?: boolean | string;
+    adaptDark?: boolean;
+  }
+) {
+  const {
+    anchorX,
+    anchorY,
+    dirX,
+    dirY,
+    gap = 9,
+    normalX = 0,
+    normalY = 0,
+    normalShift = 0,
+    fontSize = 16,
+    color = '#0f172a',
+    halo = true,
+    adaptDark = false,
+  } = opts;
+
+  const dNorm = Math.hypot(dirX, dirY);
+  const ux = dNorm > 1e-5 ? dirX / dNorm : 1;
+  const uy = dNorm > 1e-5 ? dirY / dNorm : 0;
+
+  const metrics = measureMixedText(ctx, segments, fontSize);
+  const hw = metrics.width * 0.5;
+  const hh = (metrics.ascent + metrics.descent) * 0.5;
+  const clearance = gap + Math.hypot(hw * ux, hh * uy);
+
+  const cx = anchorX + ux * clearance + normalX * normalShift;
+  const cy = anchorY + uy * clearance + normalY * normalShift;
+
+  drawMixedText(ctx, cx, cy, segments, {
+    fontSize,
+    color,
+    align: 'center',
+    baseline: 'middle',
+    halo,
+    adaptDark,
+  });
+}
+
+// ─── Obstacle-Aware Anti-Cramping Scene Layout Solver ─────────────────────────
+// Prevents vector labels, parameter symbols, shafts, bodies, pulleys, and borders
+// from colliding or crowding one another across dynamic parameter changes.
+
+interface SegmentObstacle {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  halfWidth: number;
+}
+
+function boxOverlapArea(a: Box2D, b: Box2D): number {
+  const dx = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+  const dy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+  return dx > 0 && dy > 0 ? dx * dy : 0;
+}
+
+function pointToSegmentDistSq(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
+  const vx = x2 - x1;
+  const vy = y2 - y1;
+  const lenSq = vx * vx + vy * vy;
+  if (lenSq < 1e-6) return (px - x1) * (px - x1) + (py - y1) * (py - y1);
+  const t = Math.max(0, Math.min(1, ((px - x1) * vx + (py - y1) * vy) / lenSq));
+  const qx = x1 + t * vx;
+  const qy = y1 + t * vy;
+  return (px - qx) * (px - qx) + (py - qy) * (py - qy);
+}
+
+function boxIntersectsSegment(box: Box2D, seg: SegmentObstacle): boolean {
+  const pad = seg.halfWidth;
+  const expanded: Box2D = {
+    left: box.left - pad,
+    top: box.top - pad,
+    right: box.right + pad,
+    bottom: box.bottom + pad,
+  };
+  if (
+    Math.max(seg.x1, seg.x2) < expanded.left ||
+    Math.min(seg.x1, seg.x2) > expanded.right ||
+    Math.max(seg.y1, seg.y2) < expanded.top ||
+    Math.min(seg.y1, seg.y2) > expanded.bottom
+  ) {
+    return false;
+  }
+  // Sample points along segment for fast, exact-enough rectangle hit check
+  const steps = 6;
+  for (let i = 0; i <= steps; i++) {
+    const u = i / steps;
+    const sx = seg.x1 + u * (seg.x2 - seg.x1);
+    const sy = seg.y1 + u * (seg.y2 - seg.y1);
+    if (sx >= expanded.left && sx <= expanded.right && sy >= expanded.top && sy <= expanded.bottom) {
+      return true;
+    }
+  }
+  // Also check box center distance to long segments
+  const cx = (box.left + box.right) / 2;
+  const cy = (box.top + box.bottom) / 2;
+  const halfDiag = Math.hypot(box.right - box.left, box.bottom - box.top) * 0.35 + pad;
+  return pointToSegmentDistSq(cx, cy, seg.x1, seg.y1, seg.x2, seg.y2) < halfDiag * halfDiag * 0.45;
+}
+
+export interface VectorLabelPlacementOpts {
+  originX: number;
+  originY: number;
+  tipX: number;
+  tipY: number;
+  angle: number;
+  fontSize?: number;
+  color?: string;
+  halo?: boolean | string;
+  adaptDark?: boolean;
+  gap?: number;
+  minReach?: number;
+  preferredSide?: 1 | -1; // +1 or -1 normal preference when stepping beside shaft
+}
+
+export interface SideLabelPlacementOpts {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  outwardNormal?: { x: number; y: number };
+  fontSize?: number;
+  color?: string;
+  halo?: boolean | string;
+  adaptDark?: boolean;
+  gap?: number;
+}
+
+export interface SceneLayout {
+  addBox: (left: number, top: number, width: number, height: number, pad?: number) => void;
+  addCircle: (cx: number, cy: number, radius: number, pad?: number) => void;
+  addSegment: (x1: number, y1: number, x2: number, y2: number, halfWidth?: number) => void;
+  placeVectorLabel: (
+    ctx: CanvasRenderingContext2D,
+    segments: TextSeg[],
+    opts: VectorLabelPlacementOpts,
+  ) => { x: number; y: number; align: CanvasTextAlign; baseline: CanvasTextBaseline; box: Box2D };
+  placeSideLabel: (
+    ctx: CanvasRenderingContext2D,
+    segments: TextSeg[],
+    opts: SideLabelPlacementOpts,
+  ) => { x: number; y: number; align: CanvasTextAlign; baseline: CanvasTextBaseline; box: Box2D };
+  drawVectorWithLabel: (
+    ctx: CanvasRenderingContext2D,
+    opts: {
+      x: number;
+      y: number;
+      len: number;
+      angle: number;
+      color: string;
+      label: TextSeg[];
+      lineWidth?: number;
+      fontSize?: number;
+      halo?: boolean | string;
+      adaptDark?: boolean;
+      gap?: number;
+      minReach?: number;
+      preferredSide?: 1 | -1;
+    },
+  ) => { hx: number; hy: number; labelBox: Box2D | null };
+}
+
+export function createSceneLayout(width: number, height: number, margin = 10): SceneLayout {
+  const boxes: Box2D[] = [];
+  const segments: SegmentObstacle[] = [];
+
+  const addBox = (left: number, top: number, w: number, h: number, pad = 4) => {
+    boxes.push({
+      left: left - pad,
+      top: top - pad,
+      right: left + w + pad,
+      bottom: top + h + pad,
+    });
+  };
+
+  const addCircle = (cx: number, cy: number, radius: number, pad = 4) => {
+    const r = radius + pad;
+    boxes.push({ left: cx - r, top: cy - r, right: cx + r, bottom: cy + r });
+  };
+
+  const addSegment = (x1: number, y1: number, x2: number, y2: number, halfWidth = 5) => {
+    segments.push({ x1, y1, x2, y2, halfWidth });
+  };
+
+  const scoreCandidate = (box: Box2D, rank: number): number => {
+    let penalty = rank * 3.5;
+
+    // Keep strictly inside canvas margin
+    const outL = Math.max(0, margin - box.left);
+    const outT = Math.max(0, margin - box.top);
+    const outR = Math.max(0, box.right - (width - margin));
+    const outB = Math.max(0, box.bottom - (height - margin));
+    const outSum = outL + outT + outR + outB;
+    if (outSum > 0) {
+      penalty += 5000 + outSum * 120;
+    }
+
+    for (const obs of boxes) {
+      const area = boxOverlapArea(box, obs);
+      if (area > 0) {
+        penalty += 600 + area * 12;
+      }
+    }
+
+    for (const seg of segments) {
+      if (boxIntersectsSegment(box, seg)) {
+        penalty += 420;
+      }
+    }
+
+    return penalty;
+  };
+
+  const placeVectorLabel: SceneLayout['placeVectorLabel'] = (ctx, textSegs, opts) => {
+    const {
+      originX,
+      originY,
+      tipX,
+      tipY,
+      angle,
+      fontSize = 17,
+      color = '#0f172a',
+      halo = true,
+      adaptDark = false,
+      gap = 12,
+      minReach = 28,
+      preferredSide = 1,
+    } = opts;
+
+    const metrics = measureMixedText(ctx, textSegs, fontSize);
+    const reach = Math.hypot(tipX - originX, tipY - originY);
+    const ux = Math.cos(angle);
+    const uy = Math.sin(angle);
+    const s1 = preferredSide;
+    const s2 = -preferredSide;
+
+    const candidates: Array<{ x: number; y: number; align: CanvasTextAlign; baseline: CanvasTextBaseline }> = [
+      // 1. Clean textbook placement right past the arrow tip
+      placeLabelBeyond(originX, originY, tipX, tipY, angle, gap, minReach, 0),
+      // 2. Near tip, stepped onto preferred normal lane
+      placeLabelBeside(originX, originY, tipX, tipY, angle, Math.max(minReach * 0.85, reach * 0.82), s1 * (gap + 4)),
+      // 3. Near tip, opposite normal lane
+      placeLabelBeside(originX, originY, tipX, tipY, angle, Math.max(minReach * 0.85, reach * 0.82), s2 * (gap + 4)),
+      // 4. Mid-shaft normal lanes (ideal when tip approaches a pulley, wall, or border)
+      placeLabelBeside(originX, originY, originX + reach * 0.55 * ux, originY + reach * 0.55 * uy, angle, Math.max(18, reach * 0.52), s1 * (gap + 6)),
+      placeLabelBeside(originX, originY, originX + reach * 0.55 * ux, originY + reach * 0.55 * uy, angle, Math.max(18, reach * 0.52), s2 * (gap + 6)),
+      // 5. Further beyond tip or wider normal lane for parallel vector bundles
+      placeLabelBeyond(originX, originY, tipX, tipY, angle, gap + 14, minReach + 12, s1 * 14),
+      placeLabelBeyond(originX, originY, tipX, tipY, angle, gap + 14, minReach + 12, s2 * 14),
+      placeLabelBeside(originX, originY, tipX, tipY, angle, Math.max(minReach, reach * 0.72), s1 * (gap + 16)),
+      placeLabelBeside(originX, originY, tipX, tipY, angle, Math.max(minReach, reach * 0.72), s2 * (gap + 16)),
+    ];
+
+    let best = candidates[0];
+    let bestBox = mixedTextBounds(best.x, best.y, best.align, best.baseline, metrics);
+    let bestScore = scoreCandidate(bestBox, 0);
+
+    for (let i = 1; i < candidates.length; i++) {
+      if (bestScore <= 4) break; // Candidate 0 is already completely unobstructed
+      const cand = candidates[i];
+      const cBox = mixedTextBounds(cand.x, cand.y, cand.align, cand.baseline, metrics);
+      const sc = scoreCandidate(cBox, i);
+      if (sc < bestScore) {
+        best = cand;
+        bestBox = cBox;
+        bestScore = sc;
+      }
+    }
+
+    // Clamp final box softly into viewport if every candidate touched an edge
+    let dx = 0;
+    let dy = 0;
+    if (bestBox.left < margin) dx = margin - bestBox.left;
+    else if (bestBox.right > width - margin) dx = width - margin - bestBox.right;
+    if (bestBox.top < margin) dy = margin - bestBox.top;
+    else if (bestBox.bottom > height - margin) dy = height - margin - bestBox.bottom;
+
+    const finalX = best.x + dx;
+    const finalY = best.y + dy;
+    const finalBox: Box2D = {
+      left: bestBox.left + dx,
+      top: bestBox.top + dy,
+      right: bestBox.right + dx,
+      bottom: bestBox.bottom + dy,
+    };
+
+    // Reserve placed label space with breathing pad so subsequent labels never crowd it
+    boxes.push({
+      left: finalBox.left - 5,
+      top: finalBox.top - 4,
+      right: finalBox.right + 5,
+      bottom: finalBox.bottom + 4,
+    });
+
+    drawMixedText(ctx, finalX, finalY, textSegs, {
+      fontSize,
+      color,
+      align: best.align,
+      baseline: best.baseline,
+      halo,
+      adaptDark,
+    });
+
+    return { x: finalX, y: finalY, align: best.align, baseline: best.baseline, box: finalBox };
+  };
+
+  const drawVectorWithLabel: SceneLayout['drawVectorWithLabel'] = (ctx, opts) => {
+    const {
+      x,
+      y,
+      len,
+      angle,
+      color,
+      label,
+      lineWidth = 4.5,
+      fontSize = 17,
+      halo = true,
+      adaptDark = false,
+      gap = 12,
+      minReach = 28,
+      preferredSide = 1,
+    } = opts;
+
+    if (Math.abs(len) < 1) {
+      return { hx: x, hy: y, labelBox: null };
+    }
+
+    const resolved = resolveColor(color, adaptDark);
+    const resolvedHalo =
+      typeof halo === 'string'
+        ? resolveColor(halo, adaptDark)
+        : halo
+          ? adaptDark
+            ? getCanvasTheme().halo
+            : '#ffffff'
+          : false;
+
+    const tip = drawArrow(ctx, x, y, len, angle, resolved, lineWidth, resolvedHalo);
+    const actualAngle = len >= 0 ? angle : angle + Math.PI;
+    addSegment(x, y, tip.hx, tip.hy, lineWidth * 0.9 + 3);
+
+    const placed = placeVectorLabel(ctx, label, {
+      originX: x,
+      originY: y,
+      tipX: tip.hx,
+      tipY: tip.hy,
+      angle: actualAngle,
+      fontSize,
+      color: resolved,
+      halo: resolvedHalo,
+      adaptDark,
+      gap,
+      minReach,
+      preferredSide,
+    });
+
+    return { hx: tip.hx, hy: tip.hy, labelBox: placed.box };
+  };
+
+  const placeSideLabel: SceneLayout['placeSideLabel'] = (ctx, textSegs, opts) => {
+    const {
+      x1,
+      y1,
+      x2,
+      y2,
+      outwardNormal,
+      fontSize = 14,
+      color = '#0f172a',
+      halo = true,
+      adaptDark = false,
+      gap = 8,
+    } = opts;
+
+    const metrics = measureMixedText(ctx, textSegs, fontSize);
+    const dxSeg = x2 - x1;
+    const dySeg = y2 - y1;
+    const segLen = Math.hypot(dxSeg, dySeg);
+    const tx = segLen > 1e-4 ? dxSeg / segLen : 1;
+    const ty = segLen > 1e-4 ? dySeg / segLen : 0;
+    let nx = -ty;
+    let ny = tx;
+    if (outwardNormal && nx * outwardNormal.x + ny * outwardNormal.y < 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+
+    const buildCand = (u: number, signedDist: number) => {
+      const ax = x1 + u * dxSeg;
+      const ay = y1 + u * dySeg;
+      const ox = signedDist >= 0 ? nx : -nx;
+      const oy = signedDist >= 0 ? ny : -ny;
+      const d = Math.abs(signedDist);
+      const px = ax + ox * d;
+      const py = ay + oy * d;
+      const align: CanvasTextAlign = ox > 0.38 ? 'left' : ox < -0.38 ? 'right' : 'center';
+      const baseline: CanvasTextBaseline = oy > 0.38 ? 'top' : oy < -0.38 ? 'bottom' : 'middle';
+      return { x: px, y: py, align, baseline };
+    };
+
+    const candidates = [
+      buildCand(0.58, gap),
+      buildCand(0.42, gap),
+      buildCand(0.72, gap),
+      buildCand(0.58, gap + 10),
+      buildCand(0.42, gap + 10),
+      buildCand(0.62, -gap),
+      buildCand(0.45, -gap),
+      buildCand(0.74, -gap),
+      buildCand(0.58, gap + 20),
+      buildCand(0.62, -(gap + 10)),
+    ];
+
+    let best = candidates[0];
+    let bestBox = mixedTextBounds(best.x, best.y, best.align, best.baseline, metrics);
+    let bestScore = scoreCandidate(bestBox, 0);
+
+    for (let i = 1; i < candidates.length; i++) {
+      if (bestScore <= 4) break;
+      const cand = candidates[i];
+      const cBox = mixedTextBounds(cand.x, cand.y, cand.align, cand.baseline, metrics);
+      const sc = scoreCandidate(cBox, i);
+      if (sc < bestScore) {
+        best = cand;
+        bestBox = cBox;
+        bestScore = sc;
+      }
+    }
+
+    let dx = 0;
+    let dy = 0;
+    if (bestBox.left < margin) dx = margin - bestBox.left;
+    else if (bestBox.right > width - margin) dx = width - margin - bestBox.right;
+    if (bestBox.top < margin) dy = margin - bestBox.top;
+    else if (bestBox.bottom > height - margin) dy = height - margin - bestBox.bottom;
+
+    const finalX = best.x + dx;
+    const finalY = best.y + dy;
+    const finalBox: Box2D = {
+      left: bestBox.left + dx,
+      top: bestBox.top + dy,
+      right: bestBox.right + dx,
+      bottom: bestBox.bottom + dy,
+    };
+
+    boxes.push({
+      left: finalBox.left - 4,
+      top: finalBox.top - 3,
+      right: finalBox.right + 4,
+      bottom: finalBox.bottom + 3,
+    });
+
+    drawMixedText(ctx, finalX, finalY, textSegs, {
+      fontSize,
+      color,
+      align: best.align,
+      baseline: best.baseline,
+      halo,
+      adaptDark,
+    });
+
+    return { x: finalX, y: finalY, align: best.align, baseline: best.baseline, box: finalBox };
+  };
+
+  return { addBox, addCircle, addSegment, placeVectorLabel, placeSideLabel, drawVectorWithLabel };
 }
 
 // ─── Textbook Graph/Ledger Grid Helper ─────────────────────────────────────────
@@ -560,6 +1234,11 @@ export function drawMotionGraph(
         if (s.y > mx) mx = s.y;
       }
     }
+    // Always include y = 0 when shading signed definite integrals or plotting constant functions
+    if ((opts.fillFrom != null && opts.fillTo != null) || Math.abs(mx - mn) < 1e-6) {
+      mn = Math.min(mn, 0);
+      mx = Math.max(mx, 0);
+    }
     const ranged = niceRange(mn, mx);
     yLo = yLo ?? ranged.lo;
     yHi = yHi ?? ranged.hi;
@@ -568,16 +1247,17 @@ export function drawMotionGraph(
 
   const mapT = (t: number) => plotX + ((t - tMin) / tSpan) * plotW;
   const mapY = (y: number) => plotY + plotH - ((y - yLo) / ySpan) * plotH;
+  const theme = getCanvasTheme();
 
   ctx.save();
   ctx.beginPath();
   ctx.rect(box.x, box.y, box.w, box.h);
   ctx.clip();
 
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = theme.paper;
   ctx.fillRect(box.x, box.y, box.w, box.h);
 
-  ctx.strokeStyle = '#e2e8f0';
+  ctx.strokeStyle = theme.gridMajor;
   ctx.lineWidth = 1;
   const ticks = opts.tickCount ?? 4;
   ctx.beginPath();
@@ -594,13 +1274,13 @@ export function drawMotionGraph(
   }
   ctx.stroke();
 
-  ctx.strokeStyle = '#94a3b8';
+  ctx.strokeStyle = theme.axis;
   ctx.lineWidth = 1.3;
   ctx.strokeRect(plotX, plotY, plotW, plotH);
 
-  if (yLo < 0 && yHi > 0) {
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 1;
+  if (yLo <= 0 && yHi >= 0) {
+    ctx.strokeStyle = theme.zeroLine;
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.moveTo(plotX, mapY(0));
     ctx.lineTo(plotX + plotW, mapY(0));
@@ -608,14 +1288,19 @@ export function drawMotionGraph(
   }
 
   let shadedArea: number | null = null;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(plotX, plotY, plotW, plotH);
+  ctx.clip();
+
   if (opts.fillFrom != null && opts.fillTo != null && samples.length > 1) {
     const a = Math.min(opts.fillFrom, opts.fillTo);
     const b = Math.max(opts.fillFrom, opts.fillTo);
     shadedArea = trapArea(samples, a, b);
-    const fill = opts.fillColor ?? 'rgba(5, 150, 105, 0.18)';
+    const fill = opts.fillColor ?? (theme.isDark ? 'rgba(52, 211, 153, 0.22)' : 'rgba(5, 150, 105, 0.18)');
     ctx.fillStyle = fill;
     ctx.beginPath();
-    const y0 = mapY(0);
+    const y0 = Math.max(plotY, Math.min(plotY + plotH, mapY(0)));
     let started = false;
     for (let i = 0; i < samples.length; i++) {
       const t = samples[i].t;
@@ -638,8 +1323,8 @@ export function drawMotionGraph(
   }
 
   if (samples.length > 1) {
-    ctx.strokeStyle = resolveColor(opts.color ?? '#334155');
-    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = resolveColor(opts.color ?? theme.ink, true);
+    ctx.lineWidth = 2.3;
     ctx.beginPath();
     samples.forEach((s, i) => {
       const px = mapT(s.t);
@@ -655,25 +1340,29 @@ export function drawMotionGraph(
     const t2 = opts.slopeTo;
     const y1 = interpY(samples, t1);
     const y2 = interpY(samples, t2);
-    ctx.strokeStyle = '#1d4ed8';
-    ctx.lineWidth = 1.8;
+    const secColor = theme.isDark ? '#7dd3fc' : '#1d4ed8';
+    ctx.strokeStyle = secColor;
+    ctx.lineWidth = 1.9;
     ctx.setLineDash([5, 4]);
     ctx.beginPath();
     ctx.moveTo(mapT(t1), mapY(y1));
     ctx.lineTo(mapT(t2), mapY(y2));
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle = '#1d4ed8';
+    ctx.fillStyle = secColor;
     ctx.beginPath();
-    ctx.arc(mapT(t1), mapY(y1), 3.5, 0, Math.PI * 2);
-    ctx.arc(mapT(t2), mapY(y2), 3.5, 0, Math.PI * 2);
+    ctx.arc(mapT(t1), mapY(y1), 3.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(mapT(t2), mapY(y2), 3.6, 0, Math.PI * 2);
     ctx.fill();
   }
+  ctx.restore();
 
   if (opts.tCursor != null) {
     const tc = Math.min(tMax, Math.max(tMin, opts.tCursor));
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = theme.ink;
+    ctx.lineWidth = 1.2;
     ctx.setLineDash([3, 3]);
     ctx.beginPath();
     ctx.moveTo(mapT(tc), plotY);
@@ -682,12 +1371,12 @@ export function drawMotionGraph(
     ctx.setLineDash([]);
     if (samples.length) {
       const yc = interpY(samples, tc);
-      ctx.fillStyle = resolveColor(opts.color ?? '#334155');
+      ctx.fillStyle = resolveColor(opts.color ?? theme.ink, true);
       ctx.beginPath();
-      ctx.arc(mapT(tc), mapY(yc), 4, 0, Math.PI * 2);
+      ctx.arc(mapT(tc), mapY(yc), 4.5, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = theme.paper;
+      ctx.lineWidth = 1.8;
       ctx.stroke();
     }
   }
@@ -695,11 +1384,12 @@ export function drawMotionGraph(
   for (let i = 0; i <= ticks; i++) {
     const yVal = yHi - (i / ticks) * ySpan;
     drawMixedText(ctx, plotX - 8, mapY(yVal), [{ text: yVal.toFixed(Math.abs(yVal) >= 10 ? 0 : 1) }], {
-      fontSize: 13,
-      color: '#475569',
+      fontSize: 12.5,
+      color: theme.inkMuted,
       align: 'right',
       baseline: 'middle',
-      halo: true,
+      halo: theme.halo,
+      adaptDark: true,
     });
   }
 
@@ -707,31 +1397,34 @@ export function drawMotionGraph(
   ctx.translate(box.x + 16, plotY + plotH / 2);
   ctx.rotate(-Math.PI / 2);
   drawMixedText(ctx, 0, 0, opts.yLabel, {
-    fontSize: 14,
-    color: '#334155',
+    fontSize: 13.5,
+    color: theme.ink,
     align: 'center',
     baseline: 'middle',
-    halo: true,
+    halo: theme.halo,
+    adaptDark: true,
   });
   ctx.restore();
 
   if (opts.xLabel) {
     for (let i = 0; i <= tTicks; i++) {
       const tVal = tMin + (i / tTicks) * tSpan;
-      drawMixedText(ctx, mapT(tVal), plotY + plotH + 14, [{ text: tVal.toFixed(tSpan > 8 ? 0 : 1) }], {
-        fontSize: 13,
-        color: '#475569',
+      drawMixedText(ctx, mapT(tVal), plotY + plotH + 13, [{ text: tVal.toFixed(tSpan > 8 ? 0 : 1) }], {
+        fontSize: 12.5,
+        color: theme.inkMuted,
         align: 'center',
         baseline: 'middle',
-        halo: true,
+        halo: theme.halo,
+        adaptDark: true,
       });
     }
-    drawMixedText(ctx, plotX + plotW / 2, box.y + box.h - 4, opts.xLabel, {
-      fontSize: 14,
-      color: '#334155',
+    drawMixedText(ctx, plotX + plotW / 2, box.y + box.h - 3, opts.xLabel, {
+      fontSize: 13.5,
+      color: theme.ink,
       align: 'center',
       baseline: 'bottom',
-      halo: true,
+      halo: theme.halo,
+      adaptDark: true,
     });
   }
 

@@ -9,9 +9,9 @@ export const newtonsThirdLawGuide: SimGuideContent = {
   ],
   howToUse: [
     'Set unequal masses and a positive $F_\\mathrm{app}$ on $m_1$ (pushing $m_2$).',
-    'Compare Live Dynamics $F_{12}$ and $F_{21}$ — they stay equal and opposite.',
-    'Change $m_1$ and $m_2$ separately; confirm the pair magnitudes remain equal while $a$ and $F_{12} = m_2 a$ shift.',
-    'Relate $F_{12}$ to $m_2 F_\\mathrm{app}/(m_1+m_2)$ for the side-by-side contact force.',
+    'Compare $\\vec{F}_{12}$ and $\\vec{F}_{21}$ on the canvas — they remain equal in length and opposite in direction.',
+    'Switch Diagram to Block 1 only or Block 2 only to see why the pair never cancels on one body.',
+    'Change $m_1$ and $m_2$ separately; enable Show values to check $a$ and $|F_{12}| = m_2 a$.',
   ],
   watchFors: [
     'Believing the larger mass pushes harder on the smaller mass.',
@@ -19,13 +19,13 @@ export const newtonsThirdLawGuide: SimGuideContent = {
     'Mixing up $F_{12}$ (force on 2 by 1) with the external applied force.',
   ],
   canvasTips: [
-    'Two blocks sit side by side on a frictionless floor; $m_1$ is pushed into $m_2$.',
-    'Labels include “on 1” / “on 2” so each force sits on the correct free-body diagram.',
+    'Two blocks sit side by side on a frictionless floor; $m_1$ is pushed into $m_2$ (or $m_2$ into $m_1$ when $F_\\mathrm{app} < 0$).',
+    'Isolating Block 1 or Block 2 places each interaction vector on its own free-body diagram.',
     'Both blocks share one acceleration while they move together.',
-    'Live Dynamics reports $a$, $F_{12}$, and $F_{21}$ from $a = F_\\mathrm{app}/(m_1+m_2)$.',
+    'Enable Show values to check $a$, $F_{12}$, and $F_{21}$ quantitatively.',
   ],
   tryThis:
-    'Set $m_1 = 15\\,\\mathrm{kg}$ and $m_2 = 3\\,\\mathrm{kg}$ with a nonzero $F_\\mathrm{app}$. Compare $|F_{12}|$ and $|F_{21}|$ in Live Dynamics.',
+    'Set $m_1 = 15\\,\\mathrm{kg}$ and $m_2 = 3\\,\\mathrm{kg}$ with a nonzero $F_\\mathrm{app}$. Compare $\\vec{F}_{12}$ and $\\vec{F}_{21}$ on both blocks and on each isolated diagram.',
   revisionProblems: [
     {
       id: 'n3-1',

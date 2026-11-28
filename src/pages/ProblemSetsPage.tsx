@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { RotateCcw } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ExternalLink, RotateCcw } from 'lucide-react';
 import { simPathWithParams } from '../hooks/useQuerySeed';
 import { SolutionUnlock, SolutionsLockedNote } from '../components/SolutionUnlock';
 import {
@@ -74,6 +74,9 @@ export default function ProblemSetsPage() {
 
   const paneTarget = pane ?? (sets[0]?.simSlug ? { slug: sets[0].simSlug } : null);
   const paneSim = paneTarget ? getSimulation(paneTarget.slug) : undefined;
+  const fullSimHref = paneTarget
+    ? simPathWithParams(`/simulations/${paneTarget.slug}`, paneTarget.params)
+    : '';
   const paneSrc = paneTarget
     ? simPathWithParams(`/simulations/${paneTarget.slug}`, { ...(paneTarget.params ?? {}), embed: 1 })
     : '';
@@ -84,9 +87,10 @@ export default function ProblemSetsPage() {
         <p className="home-eyebrow">Student practice</p>
         <h1>Problem sets</h1>
         <p className="home-lede textbook-font">
-          Work numerically or by multiple choice, then check. After the short items, each
-          topic has a multi-step homework / class problem. Progress is stored in this browser
-          only. Hints and worked solutions stay hidden until a teacher unlocks them.
+          Work numerically or by multiple choice, then check your answer (decimals, fractions such
+          as <MathText text="$8/3$" />, or French decimal commas such as <MathText text="$2{,}67$" />{' '}
+          are accepted). Student hints are available on every question, while full worked solutions
+          stay hidden until a teacher unlocks them.
         </p>
         <div className="problems-progress-row">
           <span className="topic-chip">
@@ -166,8 +170,16 @@ export default function ProblemSetsPage() {
         {paneTarget && (
           <aside className="problems-sim-pane glass-panel">
             <div className="problems-sim-pane-head">
-              <h2>{paneSim?.shortTitle ?? 'Simulation'}</h2>
-              <p className="text-muted">The canvas stays here and loads the setup from Open simulation.</p>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                <h2>{paneSim?.shortTitle ?? 'Simulation'}</h2>
+                <Link to={fullSimHref} className="btn-link secondary" style={{ padding: '5px 10px', fontSize: '12.5px' }}>
+                  <ExternalLink size={13} />
+                  <span>Full page</span>
+                </Link>
+              </div>
+              <p className="text-muted">
+                Run or adjust parameters directly here, or click Open simulation on any question to load its setup.
+              </p>
             </div>
             <iframe
               key={paneSrc}
