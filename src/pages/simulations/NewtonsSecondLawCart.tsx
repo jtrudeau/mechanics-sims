@@ -170,6 +170,7 @@ export default function NewtonsSecondLawCart() {
   });
 
   useEffect(() => {
+    setState({ x: 0, v: 0, t: 0, atLimit: false });
     setParams((prev) => {
       const parsed = parseUrlParams(searchParams, prev);
       return { ...parsed, viewMode: normalizeViewMode(parsed.viewMode) };
@@ -487,7 +488,7 @@ export default function NewtonsSecondLawCart() {
       ctx.lineWidth = 1.8;
       ctx.setLineDash([7, 5]);
       ctx.beginPath();
-      ctx.roundRect(sysLeft, sysTop, sysRight - sysLeft, sysBottom - sysTop, 14 * s);
+      ctx.roundRect(sysLeft, sysTop, sysRight - sysLeft, sysBottom - sysTop, 3 * s);
       ctx.fill();
       ctx.stroke();
       ctx.setLineDash([]);
@@ -566,7 +567,7 @@ export default function NewtonsSecondLawCart() {
     ctx.strokeStyle = theme.isDark ? '#7dd3fc' : '#0284c7';
     ctx.lineWidth = 2.3;
     ctx.beginPath();
-    ctx.roundRect(cartLeft, cartTop, cartW, cartH, 6 * s);
+    ctx.roundRect(cartLeft, cartTop, cartW, cartH, 2 * s);
     ctx.fill();
     ctx.stroke();
 
@@ -609,7 +610,7 @@ export default function NewtonsSecondLawCart() {
     ctx.strokeStyle = theme.isDark ? '#fcd34d' : '#b45309';
     ctx.lineWidth = 2.3;
     ctx.beginPath();
-    ctx.roundRect(hangerLeft, hangerTop, hangerW, hangerH, 5 * s);
+    ctx.roundRect(hangerLeft, hangerTop, hangerW, hangerH, 2 * s);
     ctx.fill();
     ctx.stroke();
 
@@ -663,7 +664,7 @@ export default function NewtonsSecondLawCart() {
           adaptDark: true,
           gap: 9 * s,
           minReach: 24 * s,
-          preferredSide: 1,
+          preferredSide: -1,
         });
 
         const maxCartWeightLen = Math.max(26 * s, rulerY - 38 * s - cartBodyBottom);
@@ -820,7 +821,7 @@ export default function NewtonsSecondLawCart() {
       const accelLen = clamp((18 + dynamics.a * 10) * s, 22 * s, 48 * s);
 
       if (params.viewMode !== 'hanger') {
-        const ax = cartCx + 18 * s;
+        const ax = cartCx + 24 * s;
         const ay = cartTop - 18 * s;
         scene.drawVectorWithLabel(ctx, {
           x: ax,

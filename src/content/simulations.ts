@@ -23,6 +23,11 @@ export const simulations: SimulationEntry[] = [
     simPath: '/simulations/instantaneous-velocity',
     guidePath: '/guides/instantaneous-velocity',
     learningGoalOneLiner: 'Distinguish average and instantaneous velocity on position–time graphs.',
+    presets: [
+      { id: 'secant-wide', label: 'Wide secant (Δt = 3 s)', params: { x0: 0, v0: 1, a: 1.5, t1: 2, dt: 3, tMax: 8 } },
+      { id: 'tangent-limit', label: 'Near tangent (Δt = 0.15 s)', params: { x0: 0, v0: 1, a: 1.5, t1: 2, dt: 0.15, tMax: 8 } },
+      { id: 'apex', label: 'Turnaround apex (v = 0)', params: { x0: 0, v0: 6, a: -2, t1: 3, dt: 1.5, tMax: 8 } },
+    ],
     guide: instantaneousVelocityGuide,
   },
   {
@@ -35,6 +40,12 @@ export const simulations: SimulationEntry[] = [
     simPath: '/simulations/kinematics-graphs',
     guidePath: '/guides/kinematics-graphs',
     learningGoalOneLiner: 'Read slope and signed area on the three standard 1D kinematics graphs.',
+    presets: [
+      { id: 'const-pos-a', label: 'Constant +a', params: { profile: 'const-a', x0: 0, v0: 0, a: 2, tA: 0, tB: 4, tCursor: 2 } },
+      { id: 'turnaround', label: 'Turnaround (v = 0 at 4 s)', params: { profile: 'turnaround', x0: 0, v0: 8, a: -2, tA: 0, tB: 8, tCursor: 4 } },
+      { id: 'cruise', label: 'Two-stage cruise', params: { profile: 'cruise', tA: 0, tB: 6, tCursor: 3 } },
+      { id: 'braking', label: 'Braking to rest', params: { profile: 'stop', tA: 0, tB: 5, tCursor: 2.5 } },
+    ],
     guide: kinematicsGraphsGuide,
   },
   {
@@ -47,10 +58,32 @@ export const simulations: SimulationEntry[] = [
     simPath: '/simulations/circular-motion',
     guidePath: '/guides/circular-motion',
     learningGoalOneLiner: 'Relate $a_r$ and $a_t$ to changes in direction and speed.',
+    presets: [
+      { id: 'ucm', label: 'Uniform (α = 0)', params: { R: 4, w0: 1.5, alpha: 0 } },
+      { id: 'speeding-up', label: 'Speeding up (α > 0)', params: { R: 4, w0: 1.0, alpha: 0.6 } },
+      { id: 'braking', label: 'Slowing down (ω > 0, α < 0)', params: { R: 4, w0: 2.4, alpha: -0.6 } },
+    ],
     guide: circularMotionGuide,
   },
 
-  // ── Unit 2: Dynamics & Forces ──
+  // ── Unit 2: Dynamics & Forces (Equilibrium / 1st Law before 2nd Law) ──
+  {
+    slug: 'force-table-equilibrium',
+    title: 'Static Equilibrium: Force Table',
+    shortTitle: 'Force Table Equilibrium',
+    topicGroup: 'forces',
+    blurb: 'Resolve forces into components and construct the resultant $\\vec{R}$ and equilibrant $\\vec{E}$ ($\\Sigma\\vec{F} = \\vec{0}$).',
+    icon: 'scale',
+    simPath: '/simulations/force-table-equilibrium',
+    guidePath: '/guides/force-table-equilibrium',
+    learningGoalOneLiner: 'Apply $\\Sigma\\vec{F} = \\vec{0}$ with force-table vectors and components.',
+    presets: [
+      { id: 'sym-120', label: 'Symmetric 120° balance', params: { activeCount: 3, f1: 8, a1: 0, f2: 8, a2: 120, f3: 8, a3: 240 } },
+      { id: 'right-345', label: '3–4–5 equilibrium', params: { activeCount: 3, f1: 6, a1: 0, f2: 8, a2: 90, f3: 10, a3: 233.13 } },
+      { id: 'unbalanced-90', label: 'Unbalanced 90° pair', params: { activeCount: 2, f1: 7, a1: 0, f2: 7, a2: 90 } },
+    ],
+    guide: forceTableGuide,
+  },
   {
     slug: 'newtons-second-law-cart',
     title: "Newton's 2nd Law: Cart and Hanging Mass",
@@ -61,6 +94,12 @@ export const simulations: SimulationEntry[] = [
     simPath: '/simulations/newtons-second-law-cart',
     guidePath: '/guides/newtons-second-law-cart',
     learningGoalOneLiner: 'Apply $\\Sigma\\vec{F} = m\\vec{a}$ to the combined system and to each free-body diagram.',
+    presets: [
+      { id: 'light-hanger', label: 'Light hanger (0.4 kg)', params: { mCart: 4, mHanger: 0.4, g: 9.8, frictionEnabled: false, viewMode: 'objects' } },
+      { id: 'heavy-hanger', label: 'Heavy hanger (4 kg)', params: { mCart: 1, mHanger: 4, g: 9.8, frictionEnabled: false, viewMode: 'objects' } },
+      { id: 'static-hold', label: 'Static friction hold', params: { mCart: 3, mHanger: 0.8, g: 9.8, frictionEnabled: true, muS: 0.4, muK: 0.25, viewMode: 'objects' } },
+      { id: 'system-view', label: 'Combined system FBD', params: { mCart: 2, mHanger: 1, g: 9.8, frictionEnabled: false, viewMode: 'system' } },
+    ],
     guide: newtonsSecondLawCartGuide,
   },
   {
@@ -73,6 +112,11 @@ export const simulations: SimulationEntry[] = [
     simPath: '/simulations/friction',
     guidePath: '/guides/friction',
     learningGoalOneLiner: 'Relate static and kinetic friction to the free-body diagram.',
+    presets: [
+      { id: 'below-limit', label: 'Static hold (below limit)', params: { mass: 4, mu_s: 0.5, mu_k: 0.3, F_app: 12 } },
+      { id: 'at-threshold', label: 'At static limit', params: { mass: 4, mu_s: 0.5, mu_k: 0.3, F_app: 19.6 } },
+      { id: 'sliding', label: 'Kinetic sliding', params: { mass: 4, mu_s: 0.5, mu_k: 0.3, F_app: 28 } },
+    ],
     guide: frictionGuide,
   },
   {
@@ -85,19 +129,12 @@ export const simulations: SimulationEntry[] = [
     simPath: '/simulations/newtons-third-law',
     guidePath: '/guides/newtons-third-law',
     learningGoalOneLiner: 'Distinguish a third-law pair from the net force that produces $\\vec{a}$.',
+    presets: [
+      { id: 'light-pushes-heavy', label: 'Light pushes heavy (1 : 4)', params: { m1: 1, m2: 4, F_app: 20, focus: 'both' } },
+      { id: 'heavy-pushes-light', label: 'Heavy pushes light (4 : 1)', params: { m1: 4, m2: 1, F_app: 20, focus: 'both' } },
+      { id: 'equal-masses', label: 'Equal masses', params: { m1: 2.5, m2: 2.5, F_app: 20, focus: 'both' } },
+    ],
     guide: newtonsThirdLawGuide,
-  },
-  {
-    slug: 'force-table-equilibrium',
-    title: 'Static Equilibrium: Force Table',
-    shortTitle: 'Force Table Equilibrium',
-    topicGroup: 'forces',
-    blurb: 'Resolve forces into components and construct the resultant $\\vec{R}$ and equilibrant $\\vec{E}$.',
-    icon: 'scale',
-    simPath: '/simulations/force-table-equilibrium',
-    guidePath: '/guides/force-table-equilibrium',
-    learningGoalOneLiner: 'Apply $\\Sigma\\vec{F} = \\vec{0}$ with force-table vectors and components.',
-    guide: forceTableGuide,
   },
 
   // ── Unit 3: Work & Energy ──
@@ -111,6 +148,11 @@ export const simulations: SimulationEntry[] = [
     simPath: '/simulations/work-energy-track',
     guidePath: '/guides/work-energy-track',
     learningGoalOneLiner: 'Account for mechanical energy and turning points on a constrained track.',
+    presets: [
+      { id: 'valley-ideal', label: 'Frictionless valley', params: { preset: 'valley', mass: 2, startX: -3.2, v0: 0, frictionEnabled: false } },
+      { id: 'hill-turn', label: 'Hill turning point', params: { preset: 'hill', mass: 2, startX: -3.4, v0: 3.2, frictionEnabled: false } },
+      { id: 'valley-damped', label: 'Damped valley (μ = 0.12)', params: { preset: 'valley', mass: 2, startX: -3.2, v0: 0, frictionEnabled: true, muK: 0.12 } },
+    ],
     guide: workEnergyTrackGuide,
   },
 
@@ -125,6 +167,11 @@ export const simulations: SimulationEntry[] = [
     simPath: '/simulations/rotational-kinematics',
     guidePath: '/guides/rotational-kinematics',
     learningGoalOneLiner: 'Read $\\theta$, $\\omega$, and $\\alpha$ graphs as the rotational analogues of $x$, $v$, and $a$.',
+    presets: [
+      { id: 'spin-up', label: 'Spin-up from rest', params: { profile: 'const-alpha', R: 0.4, theta0: 0, w0: 0, alpha: 1.5, tA: 0, tB: 4, tCursor: 0 } },
+      { id: 'reversal', label: 'Angular reversal (ω = 0 at 2 s)', params: { profile: 'reversal', R: 0.4, theta0: 0, w0: 4, alpha: -2, tA: 0, tB: 4, tCursor: 2 } },
+      { id: 'steady-spin', label: 'Steady spin (α = 0)', params: { profile: 'const-omega', R: 0.4, theta0: 0, w0: 3, alpha: 0, tA: 0, tB: 4, tCursor: 0 } },
+    ],
     guide: rotationalKinematicsGuide,
   },
   {
@@ -137,6 +184,11 @@ export const simulations: SimulationEntry[] = [
     simPath: '/simulations/fixed-axis-rotation',
     guidePath: '/guides/fixed-axis-rotation',
     learningGoalOneLiner: 'Use the rotational analogues $\\tau \\leftrightarrow F$, $I \\leftrightarrow m$, and $\\alpha \\leftrightarrow a$.',
+    presets: [
+      { id: 'tangential', label: 'Tangential pull (φ = 90°)', params: { preset: 'solid-disk', mass: 3, size: 0.5, forceMag: 12, leverRatio: 1, forceAngleDeg: 90, brakeTorque: 0, omega0: 0, compareDiskHoop: false } },
+      { id: 'radial-zero', label: 'Radial pull (φ = 0°, τ = 0)', params: { preset: 'solid-disk', mass: 3, size: 0.5, forceMag: 12, leverRatio: 1, forceAngleDeg: 0, brakeTorque: 0, omega0: 0, compareDiskHoop: false } },
+      { id: 'disk-vs-hoop', label: 'Disk vs hoop race', params: { preset: 'solid-disk', mass: 3, size: 0.5, forceMag: 12, leverRatio: 1, forceAngleDeg: 90, brakeTorque: 0, omega0: 0, compareDiskHoop: true } },
+    ],
     guide: fixedAxisRotationGuide,
   },
 ];

@@ -70,10 +70,10 @@ export function getCanvasTheme(): CanvasTheme {
 
   return {
     isDark: false,
-    paper: '#fcfdfd',
-    gridMajor: '#e2e8f0',
-    gridMinor: '#f4f7fa',
-    halo: '#fcfdfd',
+    paper: '#fcfcfd',
+    gridMajor: '#dfe5ec',
+    gridMinor: '#eff2f6',
+    halo: '#fcfcfd',
     ink: '#0f172a',
     inkMuted: '#475569',
     axis: '#94a3b8',
@@ -81,7 +81,7 @@ export function getCanvasTheme(): CanvasTheme {
     surfaceFill: '#f1f5f9',
     surfaceStroke: '#64748b',
     hatch: '#cbd5e1',
-    badgeBg: '#f8fafc',
+    badgeBg: '#f6f8fa',
     badgeBorder: '#cbd5e1',
   };
 }

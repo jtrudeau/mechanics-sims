@@ -5,10 +5,12 @@ import { useTeacherUnlock } from '../../hooks/useTeacherUnlock';
 import {
   loadProgress,
   saveProgress,
+  updateProgressMap,
   ProblemCard,
   MultiStepCard,
   type ProgressMap,
 } from '../problems/ProblemCards';
+import { useQuizMode } from '../../hooks/useQuerySeed';
 
 export function TopicProblemsView({
   slug,
@@ -19,7 +21,10 @@ export function TopicProblemsView({
 }) {
   const set = problemSets.find((s) => s.simSlug === slug);
   const [progress, setProgress] = useState<ProgressMap>(() => loadProgress());
-  const { unlocked } = useTeacherUnlock();
+  const quiz = useQuizMode();
+  const { mode: tabMode, unlocked: tabUnlocked } = useTeacherUnlock();
+  const effectiveMode = quiz ? 'poll' : tabMode;
+  const unlocked = tabUnlocked && !quiz;
 
   if (!set) {
     return (
@@ -29,15 +34,9 @@ export function TopicProblemsView({
     );
   }
 
-  const record = (id: string, ok: boolean) => {
+  const record = (id: string, ok: boolean, attemptKey?: string) => {
     setProgress((prev) => {
-      const next: ProgressMap = {
-        ...prev,
-        [id]: {
-          status: ok ? 'correct' : 'wrong',
-          attempts: (prev[id]?.attempts ?? 0) + 1,
-        },
-      };
+      const next = updateProgressMap(prev, id, ok, attemptKey);
       saveProgress(next);
       return next;
     });
@@ -49,8 +48,8 @@ export function TopicProblemsView({
         <p className="home-eyebrow">Practice &amp; Homework</p>
         <h2>{set.title}</h2>
         <p className="home-lede textbook-font">
-          <MathText text={set.blurb} /> Work numerically or by multiple choice. Hints are available
-          on each item, while full worked solutions require teacher unlock above.
+          <MathText text={set.blurb} /> Check your numerical or multiple-choice attempt first, then
+          expand a hint or worked solution when needed.
         </p>
       </header>
 
@@ -65,6 +64,7 @@ export function TopicProblemsView({
                 progress={progress}
                 onCheck={record}
                 unlocked={unlocked}
+                mode={effectiveMode}
                 onLoadSetup={onLoadSetup}
               />
             ) : (
@@ -75,6 +75,7 @@ export function TopicProblemsView({
                 record={progress[problem.id]}
                 onCheck={record}
                 unlocked={unlocked}
+                mode={effectiveMode}
                 onLoadSetup={onLoadSetup}
               />
             )

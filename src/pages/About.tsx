@@ -22,14 +22,16 @@ export default function About() {
           <br />
           {author.role}
         </p>
-        <ul className="guide-list">
-          <li>
-            Office {author.office}, local {author.local}
-          </li>
-          <li>
-            <a href={`mailto:${author.email}`}>{author.email}</a>
-          </li>
-        </ul>
+        <p
+          className="text-muted"
+          style={{
+            margin: 0,
+            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+            fontSize: '13.5px',
+          }}
+        >
+          {author.email}
+        </p>
       </section>
 
       <section className="glass-panel">

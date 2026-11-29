@@ -1271,7 +1271,7 @@ function drawEnergyBars(
   ctx.strokeStyle = theme.badgeBorder;
   ctx.lineWidth = 1.2;
   ctx.beginPath();
-  ctx.roundRect(rect.x, rect.y, rect.w, rect.h, 10);
+  ctx.roundRect(rect.x, rect.y, rect.w, rect.h, 2);
   ctx.fill();
   ctx.stroke();
 

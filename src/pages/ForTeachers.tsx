@@ -129,6 +129,9 @@ export default function ForTeachers() {
                     <Link to={sim.simPath} className="btn-link">
                       Open simulation
                     </Link>
+                    <Link to={`/problems?sim=${sim.simPath.replace('/simulations/', '')}`} className="btn-link secondary">
+                      Split-view problems
+                    </Link>
                     <Link to={`${sim.simPath}?tab=practice`} className="btn-link secondary">
                       Tips &amp; practice
                     </Link>

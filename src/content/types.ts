@@ -31,6 +31,12 @@ export interface SimGuideContent {
   revisionProblems: RevisionProblem[];
 }
 
+export interface SimulationPreset {
+  id: string;
+  label: string;
+  params: Record<string, string | number | boolean>;
+}
+
 export interface SimulationMeta {
   slug: string;
   title: string;
@@ -41,6 +47,7 @@ export interface SimulationMeta {
   simPath: string;
   guidePath: string;
   learningGoalOneLiner: string;
+  presets?: SimulationPreset[];
 }
 
 export interface SimulationEntry extends SimulationMeta {

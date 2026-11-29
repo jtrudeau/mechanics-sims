@@ -296,7 +296,7 @@ export default function KinematicsGraphs() {
     ctx.strokeStyle = theme.isDark ? '#7dd3fc' : '#0284c7';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(cartX - cartW / 2, cartTop, cartW, cartH, 5);
+    ctx.roundRect(cartX - cartW / 2, cartTop, cartW, cartH, 2);
     ctx.fill();
     ctx.stroke();
 

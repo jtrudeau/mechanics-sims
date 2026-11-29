@@ -220,7 +220,45 @@ const baseSets: ProblemSet[] = [
     ],
   },
 
-  // ── Unit 2: Dynamics & Forces ──
+  // ── Unit 2: Dynamics & Forces (Equilibrium / 1st Law before 2nd Law) ──
+  {
+    id: 'force-table',
+    title: 'Force table equilibrium',
+    topicGroup: 'forces',
+    blurb: 'Components, resultant, and equilibrant ($\\Sigma\\vec{F} = \\vec{0}$).',
+    simSlug: 'force-table-equilibrium',
+    problems: [
+      {
+        id: 'ps-ft-1',
+        prompt:
+          'Two forces: $5.0\\,\\mathrm{N}$ at $0^\\circ$ and $5.0\\,\\mathrm{N}$ at $90^\\circ$. Magnitude of the resultant?',
+        kind: 'numeric',
+        answer: 7.07,
+        tolerance: 0.12,
+        units: 'N',
+        hint: '$R = \\sqrt{R_x^2 + R_y^2}$ with $R_x = R_y = 5$.',
+        solution: '$R = 5\\sqrt{2} \\approx 7.07\\,\\mathrm{N}$ at $45^\\circ$. Equilibrant: same magnitude at $225^\\circ$.',
+        simSlug: 'force-table-equilibrium',
+        simParams: { activeCount: 2, f1: 5, a1: 0, f2: 5, a2: 90 },
+      },
+      {
+        id: 'ps-ft-2',
+        prompt: 'The equilibrant $\\vec{E}$ is',
+        kind: 'choice',
+        answer: 'negR',
+        choices: [
+          { id: 'sameR', label: 'equal to the resultant $\\vec{R}$' },
+          { id: 'negR', label: '$-\\vec{R}$, so $\\vec{R}+\\vec{E} = 0$' },
+          { id: 'largest', label: 'the largest applied force on the table' },
+          { id: 'weight', label: 'the weight of the ring' },
+        ],
+        hint: 'Equilibrium means $\\Sigma \\vec{F} = 0$.',
+        solution: '$\\vec{E} = -\\vec{R}$. Show both vectors; they should be opposite.',
+        simSlug: 'force-table-equilibrium',
+        simParams: { activeCount: 2, f1: 5, a1: 0, f2: 5, a2: 90 },
+      },
+    ],
+  },
   {
     id: 'n2-cart',
     title: "Newton's second law (cart + hanger)",
@@ -335,44 +373,6 @@ const baseSets: ProblemSet[] = [
         solution: '$a = 8/4 = 2\\,\\mathrm{m/s}^2$, so $F_{12} = 1\\times 2 = 2\\,\\mathrm{N}$.',
         simSlug: 'newtons-third-law',
         simParams: { m1: 3, m2: 1, F_app: 8 },
-      },
-    ],
-  },
-  {
-    id: 'force-table',
-    title: 'Force table equilibrium',
-    topicGroup: 'forces',
-    blurb: 'Components, resultant, and equilibrant.',
-    simSlug: 'force-table-equilibrium',
-    problems: [
-      {
-        id: 'ps-ft-1',
-        prompt:
-          'Two forces: $5.0\\,\\mathrm{N}$ at $0^\\circ$ and $5.0\\,\\mathrm{N}$ at $90^\\circ$. Magnitude of the resultant?',
-        kind: 'numeric',
-        answer: 7.07,
-        tolerance: 0.12,
-        units: 'N',
-        hint: '$R = \\sqrt{R_x^2 + R_y^2}$ with $R_x = R_y = 5$.',
-        solution: '$R = 5\\sqrt{2} \\approx 7.07\\,\\mathrm{N}$ at $45^\\circ$. Equilibrant: same magnitude at $225^\\circ$.',
-        simSlug: 'force-table-equilibrium',
-        simParams: { activeCount: 2, f1: 5, a1: 0, f2: 5, a2: 90 },
-      },
-      {
-        id: 'ps-ft-2',
-        prompt: 'The equilibrant $\\vec{E}$ is',
-        kind: 'choice',
-        answer: 'negR',
-        choices: [
-          { id: 'sameR', label: 'equal to the resultant $\\vec{R}$' },
-          { id: 'negR', label: '$-\\vec{R}$, so $\\vec{R}+\\vec{E} = 0$' },
-          { id: 'largest', label: 'the largest applied force on the table' },
-          { id: 'weight', label: 'the weight of the ring' },
-        ],
-        hint: 'Equilibrium means $\\Sigma \\vec{F} = 0$.',
-        solution: '$\\vec{E} = -\\vec{R}$. Show both vectors; they should be opposite.',
-        simSlug: 'force-table-equilibrium',
-        simParams: { activeCount: 2, f1: 5, a1: 0, f2: 5, a2: 90 },
       },
     ],
   },

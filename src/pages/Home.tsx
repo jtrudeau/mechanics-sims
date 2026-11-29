@@ -83,8 +83,8 @@ export default function Home() {
                   <Link to={sim.simPath} className="btn-link">
                     Open simulation
                   </Link>
-                  <Link to={`${sim.simPath}?tab=practice`} className="btn-link secondary">
-                    Tips &amp; practice
+                  <Link to={`/problems?sim=${sim.slug}`} className="btn-link secondary">
+                    Split-view problems
                   </Link>
                 </div>
               </article>

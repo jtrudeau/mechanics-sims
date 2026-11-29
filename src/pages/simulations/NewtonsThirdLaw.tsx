@@ -85,6 +85,7 @@ export default function NewtonsThirdLaw() {
   });
 
   useEffect(() => {
+    setState({ x: 0, v: 0, atBumper: false });
     setParams((prev) => {
       const p = parseUrlParams(searchParams, prev);
       return {
@@ -281,7 +282,7 @@ export default function NewtonsThirdLaw() {
     ctx.strokeStyle = colorF21;
     ctx.lineWidth = 2.3;
     ctx.beginPath();
-    ctx.roundRect(x1Left, b1Top, b1W, b1H, 5 * s);
+    ctx.roundRect(x1Left, b1Top, b1W, b1H, 2 * s);
     ctx.fill();
     ctx.stroke();
 
@@ -312,7 +313,7 @@ export default function NewtonsThirdLaw() {
     ctx.strokeStyle = colorF12;
     ctx.lineWidth = 2.3;
     ctx.beginPath();
-    ctx.roundRect(contactX, b2Top, b2W, b2H, 5 * s);
+    ctx.roundRect(contactX, b2Top, b2W, b2H, 2 * s);
     ctx.fill();
     ctx.stroke();
 

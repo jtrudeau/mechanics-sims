@@ -66,6 +66,7 @@ export default function FrictionAppliedForce() {
   });
 
   useEffect(() => {
+    setState({ x: 0, v: 0, atBumper: false });
     setParams((prev) => {
       const p = parseUrlParams(searchParams, prev);
       const mass = clamp(p.mass, 1, 10);
@@ -314,7 +315,7 @@ export default function FrictionAppliedForce() {
     ctx.strokeStyle = theme.isDark ? '#cbd5e1' : '#475569';
     ctx.lineWidth = 2.3;
     ctx.beginPath();
-    ctx.roundRect(blockLeft, blockTop, bw, bh, 6 * s);
+    ctx.roundRect(blockLeft, blockTop, bw, bh, 2 * s);
     ctx.fill();
     ctx.stroke();
 

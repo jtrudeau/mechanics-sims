@@ -7,75 +7,78 @@ import {
   type ReactNode,
 } from 'react';
 
-const STORAGE_KEY = 'sn1-solutions-unlocked';
+const MODE_STORAGE_KEY = 'sn1-classroom-mode';
 
-/** SHA-256 of the default passphrase (trimmed, lowercased). Override with VITE_TEACHER_UNLOCK_HASH. */
-const DEFAULT_HASH = 'b4400d36cc98d345d261e622fdd137984bd2e90cb0ba7030f6ecf54632a2f922';
-
-async function sha256Hex(text: string): Promise<string> {
-  const data = new TextEncoder().encode(text);
-  const buf = await crypto.subtle.digest('SHA-256', data);
-  return Array.from(new Uint8Array(buf))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
-
-function expectedHash(): string {
-  const fromEnv = import.meta.env.VITE_TEACHER_UNLOCK_HASH;
-  if (typeof fromEnv === 'string' && fromEnv.trim()) {
-    return fromEnv.trim().toLowerCase();
-  }
-  return DEFAULT_HASH;
-}
+export type ClassroomMode = 'practice' | 'poll' | 'review';
 
 type TeacherUnlockContextValue = {
+  /** Active mode in this browser tab: 'practice' (attempt-gated), 'poll' (hide all), or 'review' (unlock all). */
+  mode: ClassroomMode;
+  setMode: (next: ClassroomMode) => void;
+  /** True when hints & scaffolded solutions are permitted (false in 'poll' mode). */
   unlocked: boolean;
-  error: string | null;
-  unlock: (passphrase: string) => Promise<boolean>;
-  lock: () => void;
+  /** True in 'poll' mode (hides hints & solutions for classroom voting). */
+  classMode: boolean;
+  /** True in 'review' mode (unlocks all solutions & full write-ups immediately for walkthroughs). */
+  reviewMode: boolean;
+  setClassMode: (active: boolean) => void;
+  toggleClassMode: () => void;
 };
 
 const TeacherUnlockContext = createContext<TeacherUnlockContextValue | null>(null);
 
+function readStoredMode(): ClassroomMode {
+  try {
+    const raw = sessionStorage.getItem(MODE_STORAGE_KEY);
+    if (raw === 'poll' || raw === 'review' || raw === 'practice') return raw;
+  } catch {
+    /* ignore */
+  }
+  return 'practice';
+}
+
 export function TeacherUnlockProvider({ children }: { children: ReactNode }) {
-  const [unlocked, setUnlocked] = useState(() => {
-    try {
-      return sessionStorage.getItem(STORAGE_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
-  const [error, setError] = useState<string | null>(null);
+  const [mode, setStoredMode] = useState<ClassroomMode>(readStoredMode);
 
-  const unlock = useCallback(async (passphrase: string) => {
-    const hex = await sha256Hex(passphrase.trim().toLowerCase());
-    if (hex === expectedHash()) {
-      try {
-        sessionStorage.setItem(STORAGE_KEY, '1');
-      } catch {
-        /* ignore quota / private mode */
+  const setMode = useCallback((next: ClassroomMode) => {
+    try {
+      if (next === 'practice') {
+        sessionStorage.removeItem(MODE_STORAGE_KEY);
+      } else {
+        sessionStorage.setItem(MODE_STORAGE_KEY, next);
       }
-      setUnlocked(true);
-      setError(null);
-      return true;
+    } catch {
+      /* ignore private / quota errors */
     }
-    setError('That passphrase did not match.');
-    return false;
+    setStoredMode(next);
   }, []);
 
-  const lock = useCallback(() => {
-    try {
-      sessionStorage.removeItem(STORAGE_KEY);
-    } catch {
-      /* ignore */
-    }
-    setUnlocked(false);
-    setError(null);
-  }, []);
+  const setClassMode = useCallback(
+    (active: boolean) => {
+      setMode(active ? 'poll' : 'practice');
+    },
+    [setMode]
+  );
+
+  const toggleClassMode = useCallback(() => {
+    setMode(mode === 'poll' ? 'practice' : 'poll');
+  }, [mode, setMode]);
+
+  const classMode = mode === 'poll';
+  const reviewMode = mode === 'review';
+  const unlocked = mode !== 'poll';
 
   const value = useMemo(
-    () => ({ unlocked, error, unlock, lock }),
-    [unlocked, error, unlock, lock]
+    () => ({
+      mode,
+      setMode,
+      unlocked,
+      classMode,
+      reviewMode,
+      setClassMode,
+      toggleClassMode,
+    }),
+    [mode, setMode, unlocked, classMode, reviewMode, setClassMode, toggleClassMode]
   );
 
   return (

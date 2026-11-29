@@ -508,9 +508,9 @@ export default function ForceTableEquilibrium() {
               style={{
                 padding: '7px 9px',
                 marginBottom: '6px',
-                borderRadius: '8px',
+                borderRadius: '2px',
                 border: '1px solid var(--border-color)',
-                background: 'var(--bg-color)',
+                background: 'var(--surface)',
               }}
             >
               <div

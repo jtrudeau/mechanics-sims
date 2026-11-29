@@ -20,9 +20,12 @@ import { forTeachers } from '../src/content/forTeachers';
 import { newtonsThirdLawGuide } from '../src/content/guides/newtons-third-law';
 import { rotationalKinematicsGuide } from '../src/content/guides/rotational-kinematics';
 import { homeworkBySet } from '../src/content/multistepProblems';
+import { problemSets } from '../src/content/problemSets';
 import { predictionChallenges } from '../src/content/predictionChallenges';
 import { simulations } from '../src/content/simulations';
+import { LayoutContext } from '../src/components/layout/LayoutContext';
 import { TeacherUnlockProvider } from '../src/hooks/useTeacherUnlock';
+import ProblemSetsPage from '../src/pages/ProblemSetsPage';
 import SimGuidePage from '../src/pages/SimGuidePage';
 import NewtonsThirdLaw from '../src/pages/simulations/NewtonsThirdLaw';
 import type { PredictionChallenge } from '../src/content/predictionChallenges';
@@ -112,16 +115,28 @@ const challenge: PredictionChallenge = {
 
 function withRouter(ui: ReactNode, path = '/') {
   return render(
-    <TeacherUnlockProvider>
-      <MemoryRouter initialEntries={[path]}>
-        <Routes>
-          <Route path="/guides/:slug" element={<SimGuidePage />} />
-          <Route path="/simulations/newtons-third-law" element={<NewtonsThirdLaw />} />
-          <Route path="/" element={<div>home marker</div>} />
-          <Route path="*" element={ui} />
-        </Routes>
-      </MemoryRouter>
-    </TeacherUnlockProvider>
+    <LayoutContext.Provider
+      value={{
+        sidebarCollapsed: false,
+        setSidebarCollapsed: () => {},
+        wideCanvas: false,
+        setWideCanvas: () => {},
+        hideValues: false,
+        setHideValues: () => {},
+      }}
+    >
+      <TeacherUnlockProvider>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route path="/guides/:slug" element={<SimGuidePage />} />
+            <Route path="/problems" element={<ProblemSetsPage />} />
+            <Route path="/simulations/newtons-third-law" element={<NewtonsThirdLaw />} />
+            <Route path="/" element={<div>home marker</div>} />
+            <Route path="*" element={ui} />
+          </Routes>
+        </MemoryRouter>
+      </TeacherUnlockProvider>
+    </LayoutContext.Provider>
   );
 }
 
@@ -336,40 +351,166 @@ describe('student numeric parser, unlocked hints, and split-pane embed', () => {
     expect(numericOk('8/0', 0, 0.5)).toBe(false);
   });
 
-  it('shows student Hint while keeping worked Solution locked until teacher unlock', () => {
+  it('gates short Solution on correct check or distinct attempts (3 numeric / 2 MC) and pops out full write-up', () => {
     const crest = homeworkBySet.circular.find((p) => p.id === 'hw-cm-1');
-    const part = crest?.parts[0];
-    if (!part) throw new Error('missing hw-cm-1a');
+    const numPart = crest?.parts.find((p) => p.id === 'hw-cm-1a');
+    const mcPart = crest?.parts.find((p) => p.id === 'hw-cm-1d');
+    if (!crest || !numPart || !mcPart) throw new Error('missing crest parts');
+    const crestWithWriteup = { ...crest, teacherSolution: ['Board synthesis line 1.'] };
 
+    // 1. Numeric part: 0 attempts -> Hint visible, Solution locked, duplicate values count once
     const { unmount } = render(
       <MemoryRouter>
         <ol>
-          <ProblemCard problem={part} onCheck={() => {}} unlocked={false} />
+          <ProblemCard problem={numPart} onCheck={() => {}} unlocked={true} mode="practice" />
         </ol>
       </MemoryRouter>
     );
     expect(screen.getByText('Hint')).toBeTruthy();
     expect(screen.queryByText('Solution')).toBeNull();
+    expect(document.body.textContent).toContain('3 distinct attempts');
+
+    const input = screen.getByLabelText('Numeric answer');
+    const checkBtn = screen.getByRole('button', { name: 'Check' });
+
+    // Empty / non-numeric submission does not burn an attempt
+    fireEvent.change(input, { target: { value: 'abc' } });
+    fireEvent.click(checkBtn);
+    expect(document.body.textContent).toContain('3 distinct attempts');
+
+    // Duplicate equivalent values ("1", "1.0", "1,00") count as 1 distinct attempt
+    fireEvent.change(input, { target: { value: '1' } });
+    fireEvent.click(checkBtn);
+    fireEvent.change(input, { target: { value: '1.0' } });
+    fireEvent.click(checkBtn);
+    fireEvent.change(input, { target: { value: '1,00' } });
+    fireEvent.click(checkBtn);
+    expect(screen.queryByText('Solution')).toBeNull();
+    expect(document.body.textContent).toContain('2 more distinct attempts');
+
+    // 2nd and 3rd distinct wrong values unlock Solution
+    fireEvent.change(input, { target: { value: '2' } });
+    fireEvent.click(checkBtn);
+    expect(screen.queryByText('Solution')).toBeNull();
+    expect(document.body.textContent).toContain('1 more distinct attempt.');
+
+    fireEvent.change(input, { target: { value: '3' } });
+    fireEvent.click(checkBtn);
+    expect(screen.getByText('Solution')).toBeTruthy();
     unmount();
+
+    // 2. Numeric correct on 1st try unlocks Solution immediately
+    const { unmount: unmountCorrect } = render(
+      <MemoryRouter>
+        <ol>
+          <ProblemCard problem={numPart} onCheck={() => {}} unlocked={true} mode="practice" />
+        </ol>
+      </MemoryRouter>
+    );
+    fireEvent.change(screen.getByLabelText('Numeric answer'), { target: { value: '5.12' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    expect(screen.getByText('Solution')).toBeTruthy();
+    unmountCorrect();
+
+    // 3. Multiple-choice part unlocks after 2 distinct wrong choices
+    const { unmount: unmountMc } = render(
+      <MemoryRouter>
+        <ol>
+          <ProblemCard problem={mcPart} onCheck={() => {}} unlocked={true} mode="practice" />
+        </ol>
+      </MemoryRouter>
+    );
+    expect(document.body.textContent).toContain('2 distinct attempts');
+    const radios = document.querySelectorAll('input[type="radio"]') as NodeListOf<HTMLInputElement>;
+    fireEvent.click(radios[0]); // 'equal' (wrong)
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check' })); // repeat same choice -> still 1 left
+    expect(screen.queryByText('Solution')).toBeNull();
+    fireEvent.click(radios[1]); // 'larger' (2nd distinct wrong)
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    expect(screen.getByText('Solution')).toBeTruthy();
+    unmountMc();
+
+    // 4. MultiStepCard gates full write-up until all parts unlocked in Practice, opens dialog in Review, hides in Poll
+    const { unmount: unmountMulti } = render(
+      <MemoryRouter>
+        <ol>
+          <MultiStepCard
+            index={1}
+            problem={crestWithWriteup}
+            progress={{}}
+            onCheck={() => {}}
+            unlocked={true}
+            mode="practice"
+          />
+        </ol>
+      </MemoryRouter>
+    );
+    expect(document.body.textContent).toContain('0 / 4 unlocked');
+    expect(screen.queryByRole('button', { name: /Open full worked write-up/ })).toBeNull();
+    unmountMulti();
+
+    const { unmount: unmountReview } = render(
+      <MemoryRouter>
+        <ol>
+          <MultiStepCard
+            index={1}
+            problem={crestWithWriteup}
+            progress={{}}
+            onCheck={() => {}}
+            unlocked={true}
+            mode="review"
+          />
+        </ol>
+      </MemoryRouter>
+    );
+    const openBtn = screen.getByRole('button', { name: /Open full worked write-up/ });
+    fireEvent.click(openBtn);
+    expect(document.body.textContent).toContain('Model exam write-up');
+    expect(document.body.textContent).toContain('Board synthesis line 1.');
+    unmountReview();
 
     render(
       <MemoryRouter>
         <ol>
-          <ProblemCard problem={part} onCheck={() => {}} unlocked={true} />
+          <ProblemCard problem={numPart} onCheck={() => {}} unlocked={false} mode="poll" />
         </ol>
       </MemoryRouter>
     );
-    expect(screen.getByText('Hint')).toBeTruthy();
-    expect(screen.getByText('Solution')).toBeTruthy();
+    expect(screen.queryByText('Hint')).toBeNull();
+    expect(screen.queryByText('Solution')).toBeNull();
   });
 
-  it('renders interactive Play and Parameters inside ?embed=1 split-pane mode', () => {
+  it('orders Force Table Equilibrium before Newtons 2nd Law and provides presets on all 10 sims', () => {
+    const forceSlugs = simulations.filter((s) => s.topicGroup === 'forces').map((s) => s.slug);
+    expect(forceSlugs[0]).toBe('force-table-equilibrium');
+    expect(forceSlugs.indexOf('force-table-equilibrium')).toBeLessThan(
+      forceSlugs.indexOf('newtons-second-law-cart')
+    );
+
+    const forceSetIds = problemSets.filter((s) => s.topicGroup === 'forces').map((s) => s.id);
+    expect(forceSetIds[0]).toBe('force-table');
+    expect(forceSetIds.indexOf('force-table')).toBeLessThan(forceSetIds.indexOf('n2-cart'));
+
+    for (const sim of simulations) {
+      expect((sim.presets ?? []).length).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('filters /problems by ?sim=<slug> and renders Presets inside ?embed=1 split-pane mode', () => {
+    withRouter(null, '/problems?sim=friction');
+    expect(document.body.textContent).toContain('Static and kinetic friction');
+    expect(document.body.textContent).toContain('Maximum static friction?');
+    expect(document.body.textContent).not.toContain('Uniform circular motion:');
+    cleanup();
+
     withRouter(
       <NewtonsThirdLaw />,
       '/simulations/newtons-third-law?embed=1'
     );
     expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
     expect(screen.getByText('Parameters')).toBeTruthy();
+    expect(screen.getByText('Presets')).toBeTruthy();
     expect(document.querySelector('input[name="m1"]')).toBeTruthy();
   });
 });
