@@ -5,6 +5,7 @@ import { frictionGuide } from './guides/friction';
 import { circularMotionGuide } from './guides/circular-motion';
 import { newtonsThirdLawGuide } from './guides/newtons-third-law';
 import { newtonsSecondLawCartGuide } from './guides/newtons-second-law-cart';
+import { newtonsFirstLawGuide } from './guides/newtons-first-law';
 import { forceTableGuide } from './guides/force-table-equilibrium';
 import { workEnergyTrackGuide } from './guides/work-energy-track';
 import { fixedAxisRotationGuide } from './guides/fixed-axis-rotation';
@@ -66,7 +67,25 @@ export const simulations: SimulationEntry[] = [
     guide: circularMotionGuide,
   },
 
-  // ── Unit 2: Dynamics & Forces (Equilibrium / 1st Law before 2nd Law) ──
+  // ── Unit 2: Dynamics & Forces (1st Law & Equilibrium before 2nd Law) ──
+  {
+    slug: 'newtons-first-law',
+    title: "Newton's 1st Law: Inertia and Balanced Forces",
+    shortTitle: "Newton's 1st Law",
+    topicGroup: 'forces',
+    blurb: 'Compare rest and steady velocity under $\\Sigma\\vec{F} = \\vec{0}$, or apply a brief push to watch acceleration give way to coasting.',
+    icon: 'move-horizontal',
+    simPath: '/simulations/newtons-first-law',
+    guidePath: '/guides/newtons-first-law',
+    learningGoalOneLiner: 'Connect $\\Sigma\\vec{F} = \\vec{0}$ to both rest and constant nonzero velocity.',
+    presets: [
+      { id: 'cruise-balanced', label: 'Cruising, balanced (10 N = 10 N)', params: { mode: 'steady', mass: 2, v0: 3, F1: 10, F2: 10, tCursor: 0 } },
+      { id: 'cruise-free', label: 'Cruising, zero horizontal force', params: { mode: 'steady', mass: 2, v0: 3.5, F1: 0, F2: 0, tCursor: 0 } },
+      { id: 'pulse-coast', label: '1 s push then coast', params: { mode: 'pulse', mass: 2, v0: 0, F1: 12, F2: 0, tCursor: 0 } },
+      { id: 'rest-balanced', label: 'At rest, balanced', params: { mode: 'steady', mass: 2, v0: 0, F1: 8, F2: 8, tCursor: 0 } },
+    ],
+    guide: newtonsFirstLawGuide,
+  },
   {
     slug: 'force-table-equilibrium',
     title: 'Static Equilibrium: Force Table',

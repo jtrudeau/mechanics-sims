@@ -11,6 +11,7 @@ import CircularMotion from './pages/simulations/CircularMotion';
 import NewtonsThirdLaw from './pages/simulations/NewtonsThirdLaw';
 import NewtonsSecondLawCart from './pages/simulations/NewtonsSecondLawCart';
 import ForceTableEquilibrium from './pages/simulations/ForceTableEquilibrium';
+import NewtonsFirstLaw from './pages/simulations/NewtonsFirstLaw';
 import WorkEnergyTrack from './pages/simulations/WorkEnergyTrack';
 import FixedAxisRotation from './pages/simulations/FixedAxisRotation';
 import RotationalKinematics from './pages/simulations/RotationalKinematics';
@@ -32,6 +33,7 @@ function App() {
           <Route path="simulations/circular-motion" element={<CircularMotion />} />
           <Route path="simulations/newtons-third-law" element={<NewtonsThirdLaw />} />
           <Route path="simulations/newtons-second-law-cart" element={<NewtonsSecondLawCart />} />
+          <Route path="simulations/newtons-first-law" element={<NewtonsFirstLaw />} />
           <Route path="simulations/force-table-equilibrium" element={<ForceTableEquilibrium />} />
           <Route path="simulations/work-energy-track" element={<WorkEnergyTrack />} />
           <Route path="simulations/fixed-axis-rotation" element={<FixedAxisRotation />} />

@@ -262,7 +262,32 @@ function XtParticle() {
   );
 }
 
+function GliderPulse() {
+  return (
+    <Frame viewBox="0 0 360 155">
+      <defs>
+        <ArrowMarker id="ah-n1-blue" color={ACCENT} />
+        <ArrowMarker id="ah-n1-green" color="#047857" />
+      </defs>
+      <line x1="26" y1="104" x2="334" y2="104" stroke={GROUND} strokeWidth="2" />
+      <rect x="64" y="72" width="54" height="28" fill="#e0f2fe" stroke={INK} strokeWidth="1.5" />
+      <FigMath x={91} y={88} math="m" anchor="middle" w={28} />
+      <line x1="118" y1="86" x2="168" y2="86" stroke={ACCENT} strokeWidth="2" markerEnd="url(#ah-n1-blue)" />
+      <FigMath x={144} y={72} math="\vec{F}_1\ (\text{burn})" anchor="middle" w={92} color={ACCENT} />
+
+      <rect x="224" y="72" width="54" height="28" fill="#f8fafc" stroke={MUTED} strokeWidth="1.3" strokeDasharray="4 3" />
+      <line x1="230" y1="54" x2="282" y2="54" stroke="#047857" strokeWidth="1.9" markerEnd="url(#ah-n1-green)" />
+      <FigMath x={256} y={40} math="\vec{v}=\text{const}\ (\Sigma\vec{F}=\vec{0})" anchor="middle" w={148} color="#047857" />
+
+      <line x1="184" y1="62" x2="184" y2="116" stroke={MUTED} strokeWidth="1" strokeDasharray="3 3" />
+      <text x="184" y="128" textAnchor="middle" className="fig-label">thruster cutoff</text>
+      <text x="180" y="146" className="fig-caption">1D thruster burn · coast zone · retro-brake</text>
+    </Frame>
+  );
+}
+
 const FIGURES = {
+  'glider-pulse': GliderPulse,
   'two-stage-motion': TwoStageMotion,
   'hill-crest': HillCrest,
   'flywheel-rim': FlywheelRim,

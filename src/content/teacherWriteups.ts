@@ -1,5 +1,12 @@
 /** Board-style worked solutions for multi-step homework. Shown after teacher unlock. */
 export const teacherWriteups: Record<string, string[]> = {
+  'hw-n1-1': [
+    'Break the motion at $t = 1.00\\,\\mathrm{s}$ where the horizontal force changes. Vertically, $\\Sigma F_y = F_N - F_g = 0$ throughout.',
+    '(a) Burn interval $[0, 1.00]\\,\\mathrm{s}$: $\\Sigma F_x = +10.0\\,\\mathrm{N}$, so $a_x = F_1 / m = 10.0 / 2.50 = +4.00\\,\\mathrm{m/s}^2$. Starting from rest, $v_1 = a_x t_1 = 4.00\\,\\mathrm{m/s}$ and $x_1 = \\tfrac{1}{2}a_x t_1^2 = 2.00\\,\\mathrm{m}$.',
+    '(b) Coast interval $[1.00, 5.00]\\,\\mathrm{s}$: once the thruster cuts off on a frictionless rail, $\\Sigma F_x = 0\\,\\mathrm{N}$ and $a_x = 0$. By Newton’s first law, the glider keeps $v_x = +4.00\\,\\mathrm{m/s}$ with no forward force acting.',
+    '(c) Displacement during the $4.00\\,\\mathrm{s}$ coast is $\\Delta x_2 = v_1(5.00 - 1.00) = 16.0\\,\\mathrm{m}$. Adding $x_1 = 2.00\\,\\mathrm{m}$ gives $x(5.00) = 18.0\\,\\mathrm{m}$ (also equal to the area under $v_x(t)$: triangle $2.00\\,\\mathrm{m}$ plus rectangle $16.0\\,\\mathrm{m}$).',
+    '(d) Entering a $6.0\\,\\mathrm{N}$ leftward drag while already moving at $+4.00\\,\\mathrm{m/s}$: maintaining constant velocity requires $a_x = 0 \\iff \\Sigma F_x = F_1 - 6.0\\,\\mathrm{N} = 0$, so $F_1 = 6.0\\,\\mathrm{N}$. Students who write $F_1 > 6.0\\,\\mathrm{N}$ or add $m v_x$ are confusing steady motion with acceleration.',
+  ],
   'hw-kg-1': [
     'Treat the motion as three successive intervals with constant acceleration on each. Sketch $v$–$t$: a rising line from the origin to $t=4.0\\,\\mathrm{s}$, a plateau for $6.0\\,\\mathrm{s}$, then a falling line to $v=0$. Displacement on each interval is the signed area under that piece of $v$–$t$.',
     '(a) From rest, $v_1 = a_1 t_1 = (2.0)(4.0) = 8.0\\,\\mathrm{m/s}$. That is the cruise speed.',

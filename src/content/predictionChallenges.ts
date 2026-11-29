@@ -16,6 +16,114 @@ export interface PredictionChallenge {
 }
 
 export const predictionChallenges: Record<string, PredictionChallenge[]> = {
+  'newtons-first-law': [
+    {
+      id: 'n1-pulse-release',
+      simSlug: 'newtons-first-law',
+      topicTitle: 'Motion After a Push Ends',
+      question:
+        'A $2.0\\text{ kg}$ glider starts from rest on a frictionless air track, receives a constant $+12\\text{ N}$ rightward push for $1.0\\text{ s}$, and then the push drops to zero. How does the glider move after $t = 1.0\\text{ s}$?',
+      options: [
+        {
+          id: 'A',
+          label: 'It comes to rest as soon as the $+12\\text{ N}$ push is removed',
+          isCorrect: false,
+          explanation:
+            'Stopping requires a leftward net force ($\\Sigma F_x < 0$) to remove the rightward velocity acquired during the push. With $\\Sigma F_x = 0$, acceleration is zero.',
+        },
+        {
+          id: 'B',
+          label: 'It gradually slows down because no forward force sustains the motion',
+          isCorrect: false,
+          explanation:
+            'Gradual slowing requires an opposing resistive force ($F_2 > 0$). On a frictionless track with $\\Sigma F_x = 0$, velocity does not decay.',
+        },
+        {
+          id: 'C',
+          label: 'It coasts rightward at a constant $+6.0\\text{ m/s}$ with $\\Sigma\\vec{F} = \\vec{0}$',
+          isCorrect: true,
+          explanation:
+            'During the $1.0\\text{ s}$ pulse, $a_x = 12/2.0 = +6.0\\text{ m/s}^2$, bringing the glider to $v_x = +6.0\\text{ m/s}$. Once $F_1$ drops to zero, $\\Sigma\\vec{F} = \\vec{0}$, so $a_x = 0$ and $v_x$ stays at $+6.0\\text{ m/s}$.',
+        },
+        {
+          id: 'D',
+          label: 'It keeps accelerating rightward, at a smaller rate',
+          isCorrect: false,
+          explanation:
+            'Acceleration is instantaneous: $a_x(t) = \\Sigma F_x(t)/m$. The moment $\\Sigma F_x$ drops to zero, $a_x$ drops to zero.',
+        },
+      ],
+      testSetup: { mode: 'pulse', mass: 2.0, v0: 0, F1: 12, F2: 0 },
+      observePrompt:
+        'Watch $\\vec{F}_1$ and $\\vec{a}$ disappear at $t = 1.0\\text{ s}$ while $v_x(t)$ stays flat at $+6.0\\text{ m/s}$ and strobe spacing stays uniform.',
+    },
+    {
+      id: 'n1-balanced-moving',
+      simSlug: 'newtons-first-law',
+      topicTitle: 'Balanced Forces on a Moving Glider',
+      question:
+        'The glider is already sliding rightward at $v_0 = +3.0\\text{ m/s}$ while two steady horizontal forces pull in opposite directions with equal magnitude: $F_1 = 10\\text{ N}$ right and $F_2 = 10\\text{ N}$ left. What happens?',
+      options: [
+        {
+          id: 'A',
+          label: 'It stops immediately because the horizontal forces cancel',
+          isCorrect: false,
+          explanation:
+            'Force cancellation ($\\Sigma F_x = 0$) makes acceleration zero ($a_x = 0$), not velocity zero ($v_x = 0$).',
+        },
+        {
+          id: 'B',
+          label: 'It continues rightward at a constant $+3.0\\text{ m/s}$',
+          isCorrect: true,
+          explanation:
+            'Since $\\Sigma F_x = 10 - 10 = 0$, $a_x = 0$ and $\\Delta v_x = 0$. Newton’s first law applies identically to steady motion and to rest.',
+        },
+        {
+          id: 'C',
+          label: '$F_1$ must exceed $10\\text{ N}$ to keep the glider moving rightward',
+          isCorrect: false,
+          explanation:
+            'If $F_1 > F_2$, then $\\Sigma F_x > 0$ and the glider speeds up continuously rather than cruising at $+3.0\\text{ m/s}$.',
+        },
+      ],
+      testSetup: { mode: 'steady', mass: 2.0, v0: 3.0, F1: 10, F2: 10 },
+      observePrompt:
+        'Confirm $\\vec{F}_1$ and $\\vec{F}_2$ balance on the glider while $v_x(t) = +3.0\\text{ m/s}$ remains horizontal.',
+    },
+    {
+      id: 'n1-towing-drag',
+      simSlug: 'newtons-first-law',
+      topicTitle: 'Cruising Against Resistance',
+      question:
+        'A sled moves rightward at steady velocity $v_0 = +2.5\\text{ m/s}$ against a constant $8\\text{ N}$ leftward drag ($F_2 = 8\\text{ N}$). What rightward pull $F_1$ keeps $v_x$ constant at $+2.5\\text{ m/s}$?',
+      options: [
+        {
+          id: 'A',
+          label: '$F_1 = 8\\text{ N}$',
+          isCorrect: true,
+          explanation:
+            'Constant velocity requires $a_x = 0$, so $\\Sigma F_x = F_1 - F_2 = 0 \\implies F_1 = 8\\text{ N}$. A larger pull was only needed earlier to bring it up to speed.',
+        },
+        {
+          id: 'B',
+          label: '$F_1 = 10.5\\text{ N}$ ($8\\text{ N}$ plus $2.5\\text{ N}$ for the speed)',
+          isCorrect: false,
+          explanation:
+            'Force (N) and velocity (m/s) have different physical dimensions and cannot be added; any $F_1 > 8\\text{ N}$ produces positive acceleration.',
+        },
+        {
+          id: 'C',
+          label: '$F_1 > 8\\text{ N}$ by an amount proportional to mass $m$',
+          isCorrect: false,
+          explanation:
+            'At constant velocity $a_x = 0$, so $m a_x = 0$ regardless of mass $m$.',
+        },
+      ],
+      testSetup: { mode: 'steady', mass: 4.0, v0: 2.5, F1: 8, F2: 8 },
+      observePrompt:
+        'Compare $F_1 = 8\\text{ N}$ (flat $v_x(t)$) against $F_1 = 10\\text{ N}$ (rising $v_x(t)$).',
+    },
+  ],
   'newtons-second-law-cart': [
     {
       id: 'cart-double-hanging-mass',

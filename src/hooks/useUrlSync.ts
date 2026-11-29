@@ -60,8 +60,9 @@ export function useShareLink(params: Record<string, unknown>) {
 
   const shareUrl = useMemo(() => {
     if (typeof window === 'undefined') return '';
+    void location.pathname;
     const qs = serializeSimParams(params);
-    const base = `${window.location.origin}${location.pathname}`;
+    const base = `${window.location.origin}${window.location.pathname}`;
     return qs ? `${base}?${qs}` : base;
   }, [params, location.pathname]);
 

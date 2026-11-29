@@ -2,6 +2,8 @@
 
 Interactive figures for college Mechanics (**203-SN1-RE**) and related classical mechanics courses. Each simulation pairs a live canvas with equations, free-body diagrams, and graphs so students can predict, interact, and explain.
 
+**Live site:** https://jtrudeau.github.io/mechanics-sims/
+
 **Author:** Joel Trudeau, Physics, Dawson College (`jtrudeau at dawsoncollege dot qc dot ca`).
 
 MIT License. You are welcome to use and adapt the suite in your own classroom.
@@ -49,13 +51,14 @@ Kinematics, forces, then energy and rotation:
 1. Instantaneous velocity
 2. Kinematics graphs
 3. Circular motion
-4. Force table equilibrium ($\Sigma\vec{F} = \vec{0}$)
-5. Newton’s second law (cart)
-6. Friction
-7. Newton’s third law
-8. Work–energy track
-9. Rotational kinematics
-10. Fixed-axis rotation
+4. Newton’s first law (inertia & balanced forces)
+5. Force table equilibrium ($\Sigma\vec{F} = \vec{0}$)
+6. Newton’s second law (cart)
+7. Friction
+8. Newton’s third law
+9. Work–energy track
+10. Rotational kinematics
+11. Fixed-axis rotation
 
 ## License
 

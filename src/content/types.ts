@@ -5,6 +5,7 @@ export type SimIconName =
   | 'box'
   | 'circle'
   | 'arrow-right'
+  | 'move-horizontal'
   | 'gauge'
   | 'scale'
   | 'mountain'

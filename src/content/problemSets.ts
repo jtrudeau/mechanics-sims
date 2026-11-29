@@ -220,7 +220,59 @@ const baseSets: ProblemSet[] = [
     ],
   },
 
-  // ── Unit 2: Dynamics & Forces (Equilibrium / 1st Law before 2nd Law) ──
+  // ── Unit 2: Dynamics & Forces (1st Law & Equilibrium before 2nd Law) ──
+  {
+    id: 'n1-inertia',
+    title: "Newton's first law (inertia & balanced forces)",
+    topicGroup: 'forces',
+    blurb: 'Rest, constant velocity, and coasting after a brief push ($\\Sigma\\vec{F} = \\vec{0}$).',
+    simSlug: 'newtons-first-law',
+    problems: [
+      {
+        id: 'ps-n1-1',
+        prompt:
+          'A $3.0\\,\\mathrm{kg}$ glider slides right at steady $v_0 = +2.0\\,\\mathrm{m/s}$ against a $9.0\\,\\mathrm{N}$ leftward pull ($F_2 = 9.0\\,\\mathrm{N}$). What rightward pull $F_1$ keeps $v_x = +2.0\\,\\mathrm{m/s}$ constant?',
+        kind: 'numeric',
+        answer: 9,
+        tolerance: 0.08,
+        units: 'N',
+        hint: 'Constant velocity means $a_x = 0$, so $\\Sigma F_x = F_1 - F_2 = 0$.',
+        solution: '$F_1 = F_2 = 9.0\\,\\mathrm{N}$ so $\\Sigma F_x = 0$. Any $F_1 > 9.0\\,\\mathrm{N}$ would increase $v_x$.',
+        simSlug: 'newtons-first-law',
+        simParams: { mode: 'steady', mass: 3, v0: 2, F1: 9, F2: 9 },
+      },
+      {
+        id: 'ps-n1-2',
+        prompt:
+          'A $2.0\\,\\mathrm{kg}$ frictionless glider starts from rest, receives $F_1 = 12\\,\\mathrm{N}$ for $1.0\\,\\mathrm{s}$ ($F_2 = 0$), and then $F_1$ drops to zero. What is its speed at $t = 4.0\\,\\mathrm{s}$?',
+        kind: 'numeric',
+        answer: 6,
+        tolerance: 0.08,
+        units: 'm/s',
+        hint: 'Find $v_x$ at $t = 1.0\\,\\mathrm{s}$ from $a_x = F_1/m$; on $[1.0, 4.0]\\,\\mathrm{s}$, $\\Sigma F_x = 0$.',
+        solution:
+          'On $[0, 1.0]\\,\\mathrm{s}$, $a_x = 12/2.0 = 6.0\\,\\mathrm{m/s}^2 \\Rightarrow v_x(1.0) = 6.0\\,\\mathrm{m/s}$. With $\\Sigma F_x = 0$ afterward, $v_x(4.0) = 6.0\\,\\mathrm{m/s}$.',
+        simSlug: 'newtons-first-law',
+        simParams: { mode: 'pulse', mass: 2, v0: 0, F1: 12, F2: 0, tCursor: 4 },
+      },
+      {
+        id: 'ps-n1-3',
+        prompt: 'Equal-time strobe marks of a glider along a straight rail are spaced $1.5\\,\\mathrm{m}$ apart on every $0.50\\,\\mathrm{s}$ interval. The net force $\\Sigma\\vec{F}$ on the glider is',
+        kind: 'choice',
+        answer: 'zero',
+        choices: [
+          { id: 'forward', label: 'nonzero and pointing in the direction of motion' },
+          { id: 'zero', label: 'zero, because velocity is constant ($+3.0\\,\\mathrm{m/s}$)' },
+          { id: 'growing', label: 'increasing steadily with position $x$' },
+          { id: 'backward', label: 'pointing opposite the motion' },
+        ],
+        hint: 'Uniform spacing on equal $\\Delta t$ intervals means $v_x$ is constant ($a_x = 0$).',
+        solution: 'Zero. Constant $\\Delta x / \\Delta t = 3.0\\,\\mathrm{m/s}$ implies $\\vec{a} = \\vec{0}$, so $\\Sigma\\vec{F} = \\vec{0}$.',
+        simSlug: 'newtons-first-law',
+        simParams: { mode: 'steady', mass: 2, v0: 3, F1: 0, F2: 0 },
+      },
+    ],
+  },
   {
     id: 'force-table',
     title: 'Force table equilibrium',

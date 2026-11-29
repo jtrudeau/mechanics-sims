@@ -27,6 +27,7 @@ import { LayoutContext } from '../src/components/layout/LayoutContext';
 import { TeacherUnlockProvider } from '../src/hooks/useTeacherUnlock';
 import ProblemSetsPage from '../src/pages/ProblemSetsPage';
 import SimGuidePage from '../src/pages/SimGuidePage';
+import NewtonsFirstLaw, { evalFirstLawAt } from '../src/pages/simulations/NewtonsFirstLaw';
 import NewtonsThirdLaw from '../src/pages/simulations/NewtonsThirdLaw';
 import type { PredictionChallenge } from '../src/content/predictionChallenges';
 
@@ -81,6 +82,11 @@ vi.mock('../src/components/physics/drawUtils', () => ({
   placeTipLabel: vi.fn((x: number, y: number) => ({ x, y, align: 'center', baseline: 'middle' })),
   placeLabelBeyond: vi.fn((x: number, y: number) => ({ x, y, align: 'center', baseline: 'middle' })),
   placeLabelBeside: vi.fn((x: number, y: number) => ({ x, y, align: 'center', baseline: 'middle' })),
+  drawMotionGraph: vi.fn(() => ({ mapT: (t: number) => t, mapY: (y: number) => y })),
+  sampleSeries: vi.fn((t0: number, t1: number, _n: number, fn: (t: number) => number) => [
+    { t: t0, y: fn(t0) },
+    { t: t1, y: fn(t1) },
+  ]),
   drawCoordinateGrid: vi.fn(),
   fitStage: vi.fn(() => ({
     ctx: new Proxy(
@@ -130,6 +136,7 @@ function withRouter(ui: ReactNode, path = '/') {
           <Routes>
             <Route path="/guides/:slug" element={<SimGuidePage />} />
             <Route path="/problems" element={<ProblemSetsPage />} />
+            <Route path="/simulations/newtons-first-law" element={<NewtonsFirstLaw />} />
             <Route path="/simulations/newtons-third-law" element={<NewtonsThirdLaw />} />
             <Route path="/" element={<div>home marker</div>} />
             <Route path="*" element={ui} />
@@ -481,20 +488,56 @@ describe('student numeric parser, unlocked hints, and split-pane embed', () => {
     expect(screen.queryByText('Solution')).toBeNull();
   });
 
-  it('orders Force Table Equilibrium before Newtons 2nd Law and provides presets on all 10 sims', () => {
+  it('orders Newtons 1st Law and Force Table Equilibrium before Newtons 2nd Law and provides presets on all 11 sims', () => {
+    expect(simulations.length).toBe(11);
     const forceSlugs = simulations.filter((s) => s.topicGroup === 'forces').map((s) => s.slug);
-    expect(forceSlugs[0]).toBe('force-table-equilibrium');
+    expect(forceSlugs[0]).toBe('newtons-first-law');
+    expect(forceSlugs[1]).toBe('force-table-equilibrium');
     expect(forceSlugs.indexOf('force-table-equilibrium')).toBeLessThan(
       forceSlugs.indexOf('newtons-second-law-cart')
     );
 
     const forceSetIds = problemSets.filter((s) => s.topicGroup === 'forces').map((s) => s.id);
-    expect(forceSetIds[0]).toBe('force-table');
+    expect(forceSetIds[0]).toBe('n1-inertia');
+    expect(forceSetIds[1]).toBe('force-table');
     expect(forceSetIds.indexOf('force-table')).toBeLessThan(forceSetIds.indexOf('n2-cart'));
 
     for (const sim of simulations) {
       expect((sim.presets ?? []).length).toBeGreaterThanOrEqual(3);
     }
+  });
+
+  it('models Newtons 1st Law steady balance and 1.0 s pulse-then-coast accurately and renders cleanly', () => {
+    // Steady opposing forces on an already moving glider preserve v0
+    const steady = evalFirstLawAt(
+      { mode: 'steady', mass: 2, v0: 3.5, F1: 10, F2: 10, tCursor: 4 },
+      4
+    );
+    expect(steady.netFx).toBeCloseTo(0, 6);
+    expect(steady.ax).toBeCloseTo(0, 6);
+    expect(steady.vx).toBeCloseTo(3.5, 6);
+    expect(steady.x).toBeCloseTo(14, 5);
+
+    // 1.0 s pulse accelerates during [0, 1) and coasts at constant velocity afterward
+    const midPulse = evalFirstLawAt(
+      { mode: 'pulse', mass: 2, v0: 0, F1: 12, F2: 0, tCursor: 0.5 },
+      0.5
+    );
+    expect(midPulse.ax).toBeCloseTo(6, 6);
+    expect(midPulse.vx).toBeCloseTo(3, 6);
+
+    const coast = evalFirstLawAt(
+      { mode: 'pulse', mass: 2, v0: 0, F1: 12, F2: 0, tCursor: 4 },
+      4
+    );
+    expect(coast.netFx).toBeCloseTo(0, 6);
+    expect(coast.ax).toBeCloseTo(0, 6);
+    expect(coast.vx).toBeCloseTo(6, 6);
+    expect(coast.x).toBeCloseTo(3 + 6 * 3, 5);
+
+    withRouter(<NewtonsFirstLaw />, '/simulations/newtons-first-law?showValues=true');
+    expect(document.body.textContent).not.toContain('NaN');
+    expect(screen.getByText('Presets')).toBeTruthy();
   });
 
   it('filters /problems by ?sim=<slug> and renders Presets inside ?embed=1 split-pane mode', () => {

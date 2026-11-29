@@ -5,6 +5,73 @@ const OPENSTAX =
 
 /** College-level homework / class problem-solving items, keyed by existing set id. */
 export const homeworkBySet: Record<string, MultiStepProblem[]> = {
+  'n1-inertia': [
+    {
+      id: 'hw-n1-1',
+      kind: 'multistep',
+      title: 'Air-track glider: thruster burn, coast, and steady drag',
+      stem:
+        'A $2.50\\,\\mathrm{kg}$ air-track glider starts from rest at $x = 0$ on a horizontal frictionless rail. From $t = 0$ to $t = 1.00\\,\\mathrm{s}$, a rightward thruster exerts a constant force $F_1 = 10.0\\,\\mathrm{N}$ ($F_2 = 0$), and then shuts off at $t = 1.00\\,\\mathrm{s}$ so the glider coasts on $[1.00, 5.00]\\,\\mathrm{s}$.',
+      figure: 'glider-pulse',
+      source: {
+        credit: 'Original SN1 homework (inertia, impulse step, and force balance).',
+      },
+      simSlug: 'newtons-first-law',
+      simParams: { mode: 'pulse', mass: 2.5, v0: 0, F1: 10, F2: 0 },
+      parts: [
+        {
+          id: 'hw-n1-1a',
+          prompt: '(a) Speed of the glider at thruster cutoff ($t = 1.00\\,\\mathrm{s}$).',
+          kind: 'numeric',
+          answer: 4,
+          tolerance: 0.08,
+          units: 'm/s',
+          hint: 'During the $1.00\\,\\mathrm{s}$ burn, $a_x = F_1 / m$ and $v_x = v_0 + a_x t$.',
+          solution: '$a_x = 10.0 / 2.50 = 4.00\\,\\mathrm{m/s}^2$, so $v_x(1.00) = 4.00\\,\\mathrm{m/s}$.',
+          simSlug: 'newtons-first-law',
+          simParams: { mode: 'pulse', mass: 2.5, v0: 0, F1: 10, F2: 0, tCursor: 1 },
+        },
+        {
+          id: 'hw-n1-1b',
+          prompt: '(b) Net horizontal force $\\Sigma F_x$ acting on the glider at $t = 3.00\\,\\mathrm{s}$.',
+          kind: 'numeric',
+          answer: 0,
+          tolerance: 0.04,
+          units: 'N',
+          hint: 'The thruster shut off at $t = 1.00\\,\\mathrm{s}$ and the rail is frictionless.',
+          solution: '$\\Sigma F_x = 0\\,\\mathrm{N}$. No horizontal force is needed to maintain the $+4.00\\,\\mathrm{m/s}$ cruise.',
+          simSlug: 'newtons-first-law',
+          simParams: { mode: 'pulse', mass: 2.5, v0: 0, F1: 10, F2: 0, tCursor: 3 },
+        },
+        {
+          id: 'hw-n1-1c',
+          prompt: '(c) Position $x$ of the glider at $t = 5.00\\,\\mathrm{s}$ (end of the $4.00\\,\\mathrm{s}$ coast).',
+          kind: 'numeric',
+          answer: 18,
+          tolerance: 0.25,
+          units: 'm',
+          hint: 'Add $\\Delta x_{\\mathrm{burn}} = \\tfrac{1}{2}a_x(1.00)^2$ and $\\Delta x_{\\mathrm{coast}} = v_1(4.00)$.',
+          solution:
+            '$\\Delta x_{\\mathrm{burn}} = \\tfrac{1}{2}(4.00)(1.00)^2 = 2.00\\,\\mathrm{m}$; $\\Delta x_{\\mathrm{coast}} = (4.00)(4.00) = 16.0\\,\\mathrm{m}$; $x(5.00) = 18.0\\,\\mathrm{m}$.',
+          simSlug: 'newtons-first-law',
+          simParams: { mode: 'pulse', mass: 2.5, v0: 0, F1: 10, F2: 0, tCursor: 5 },
+        },
+        {
+          id: 'hw-n1-1d',
+          prompt:
+            '(d) After $t = 5.00\\,\\mathrm{s}$, the glider enters a magnetic damping zone exerting a steady $6.0\\,\\mathrm{N}$ leftward drag. What steady rightward thruster force $F_1$ is required to keep $v_x = +4.00\\,\\mathrm{m/s}$ constant?',
+          kind: 'numeric',
+          answer: 6,
+          tolerance: 0.08,
+          units: 'N',
+          hint: 'Constant velocity means $a_x = 0$, so $\\Sigma F_x = F_1 - F_2 = 0$.',
+          solution: '$F_1 = F_2 = 6.0\\,\\mathrm{N}$ so that $\\Sigma F_x = 0$ and $v_x$ stays $+4.00\\,\\mathrm{m/s}$.',
+          simSlug: 'newtons-first-law',
+          simParams: { mode: 'steady', mass: 2.5, v0: 4, F1: 6, F2: 6, tCursor: 0 },
+        },
+      ],
+    },
+  ],
   'graphs-1d': [
     {
       id: 'hw-kg-1',

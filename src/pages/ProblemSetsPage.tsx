@@ -10,6 +10,7 @@ import {
 } from '../content/problemSets';
 import {
   getSimulation,
+  simulations,
   simulationsByTopic,
   TOPIC_GROUP_LABELS,
   TOPIC_GROUP_ORDER,
@@ -102,11 +103,12 @@ export default function ProblemSetsPage() {
         ? { slug: sets[0].simSlug }
         : null;
   const paneSim = paneTarget ? getSimulation(paneTarget.slug) : undefined;
+  const basePrefix = import.meta.env.BASE_URL.replace(/\/$/, '');
   const fullSimHref = paneTarget
     ? simPathWithParams(`/simulations/${paneTarget.slug}`, paneTarget.params)
     : '';
   const paneSrc = paneTarget
-    ? simPathWithParams(`/simulations/${paneTarget.slug}`, { ...(paneTarget.params ?? {}), embed: 1 })
+    ? `${basePrefix}${simPathWithParams(`/simulations/${paneTarget.slug}`, { ...(paneTarget.params ?? {}), embed: 1 })}`
     : '';
 
   const groupedSims = useMemo(() => simulationsByTopic(), []);
@@ -163,7 +165,7 @@ export default function ProblemSetsPage() {
             value={simFilter}
             onChange={(e) => setSim(e.target.value)}
           >
-            <option value="all">All 10 simulation sets</option>
+            <option value="all">All {simulations.length} simulation sets</option>
             {groupedSims.map(({ group, items }) => (
               <optgroup key={group} label={TOPIC_GROUP_LABELS[group]}>
                 {items.map((s) => (
