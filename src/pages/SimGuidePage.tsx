@@ -40,7 +40,9 @@ export default function SimGuidePage() {
 
       <header className="guide-header">
         <h1>Tips &amp; practice</h1>
-        <p className="guide-sim-title">{sim.title}</p>
+        <p className="guide-sim-title">
+          <MathText text={sim.title} />
+        </p>
         <p className="text-muted textbook-font" style={{ maxWidth: 640 }}>
           <MathText text={sim.blurb} />
         </p>

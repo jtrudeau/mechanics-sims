@@ -1235,7 +1235,7 @@ export default function InclinedPlane() {
         Align <InlineMath math="+x" /> down the incline and <InlineMath math="+y" /> perpendicular outward so acceleration lies solely along <InlineMath math="x" />:
       </p>
       <BlockMath math="\Sigma F_y = F_N - mg\cos\theta = 0 \implies F_N = mg\cos\theta, \qquad f_{s,\max} = \mu_s mg\cos\theta" />
-      <BlockMath math="\text{Free release }(F_{\mathrm{app}} = 0):\quad mg\sin\theta_c = \mu_s mg\cos\theta_c \implies \tan\theta_c = \mu_s, \qquad a_x = g(\sin\theta - \mu_k\cos\theta)\;(\theta > \theta_c)" />
+      <BlockMath math="\begin{aligned} \text{Free release }(F_{\mathrm{app}} = 0):\quad & mg\sin\theta_c = \mu_s mg\cos\theta_c \implies \tan\theta_c = \mu_s \\ \text{Sliding }(\theta > \theta_c):\quad & a_x = g(\sin\theta - \mu_k\cos\theta) \end{aligned}" />
     </div>
   );
 

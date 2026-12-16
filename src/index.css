@@ -302,6 +302,14 @@ h3 { font-size: 15.5px; font-weight: 600; margin-bottom: 8px; overflow-wrap: bre
 .text-muted { color: var(--text-muted); }
 .textbook-font { font-family: var(--font-textbook); font-size: 16px; line-height: 1.65; overflow-wrap: break-word; }
 
+/* Prevent wide display equations from overflowing narrow panels or mobile viewports */
+.katex-display {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 2px;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

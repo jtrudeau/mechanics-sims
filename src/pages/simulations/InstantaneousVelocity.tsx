@@ -502,7 +502,7 @@ export default function InstantaneousVelocity() {
   return (
     <SimulationLayout
       title="Instantaneous Velocity via Tangent"
-      description="Drag t₁ or t₂ along x(t) (or shrink Δt) to watch the secant slope approach the tangent slope."
+      description="Drag $t_1$ or $t_2$ along $x(t)$ (or shrink $\Delta t$) to watch the secant slope approach the tangent slope."
       slug="instantaneous-velocity"
       shareParams={params as unknown as Record<string, unknown>}
       challengeContent={challengeContent}

@@ -46,7 +46,9 @@ export function TopicProblemsView({
     <div className="problems-page in-topic-hub" style={{ padding: 0 }}>
       <header className="glass-panel problems-hero" style={{ marginTop: 24 }}>
         <p className="home-eyebrow">Practice &amp; Homework</p>
-        <h2>{set.title}</h2>
+        <h2>
+          <MathText text={set.title} />
+        </h2>
         <p className="home-lede textbook-font">
           <MathText text={set.blurb} /> Check your numerical or multiple-choice attempt first, then
           expand a hint or worked solution when needed.

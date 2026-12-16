@@ -582,7 +582,7 @@ const baseSets: ProblemSet[] = [
     id: 'rot-kin',
     title: 'Rotational kinematics graphs',
     topicGroup: 'rotation',
-    blurb: 'θ–t, ω–t, α–t and $v_t = \\omega R$.',
+    blurb: '$\\theta$–$t$, $\\omega$–$t$, $\\alpha$–$t$ and $v_t = \\omega R$.',
     simSlug: 'rotational-kinematics',
     problems: [
       {

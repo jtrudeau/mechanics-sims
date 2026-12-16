@@ -1318,7 +1318,7 @@ export default function StackedBlocks() {
         Two action–reaction pairs act at the <InlineMath math="m_1/m_2" /> contact surface—normal forces <InlineMath math="\vec{F}_{N,21} = -\vec{F}_{N,12}" /> (<InlineMath math="|\vec{F}_{N,21}| = m_1 g" />) and friction <InlineMath math="\vec{f}_{21} = -\vec{f}_{12}" />:
       </p>
       <BlockMath math="F_{N,\mathrm{fl}} = F_{g,2} + F_{N,12} = (m_1 + m_2)g, \qquad f_{s,\max} = \mu_s m_1 g, \qquad f_k = \mu_k m_1 g" />
-      <BlockMath math="\text{Pulling }m_2\text{ (smooth floor):}\quad a_1 = a_2 = \frac{F_{\mathrm{app}}}{m_1+m_2}\text{ up to }F_{\mathrm{crit}} = (m_1+m_2)\mu_s g;\quad \text{above }F_{\mathrm{crit}},\;a_1 = +\mu_k g,\;a_2 = \frac{F_{\mathrm{app}}-\mu_k m_1 g}{m_2}" />
+      <BlockMath math="\begin{aligned} \text{Locked (pulling }m_2\text{, smooth floor):}\quad & a_1 = a_2 = \frac{F_{\mathrm{app}}}{m_1+m_2}, \quad F_{\mathrm{crit}} = (m_1+m_2)\mu_s g \\ \text{Slipping }(F_{\mathrm{app}} > F_{\mathrm{crit}}):\quad & a_1 = +\mu_k g, \quad a_2 = \frac{F_{\mathrm{app}}-\mu_k m_1 g}{m_2} \end{aligned}" />
     </div>
   );
 
