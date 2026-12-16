@@ -80,13 +80,16 @@ export default function InstantaneousVelocity() {
   }, []);
 
   const [searchParams] = useSearchParams();
+  const searchKey = searchParams.toString();
+  const [prevSearchKey, setPrevSearchKey] = useState(searchKey);
   const [params, setParams] = useState<Params>(() =>
     sanitize(parseUrlParams(searchParams, DEFAULT_PARAMS))
   );
 
-  useEffect(() => {
-    setParams((prev) => sanitize(parseUrlParams(searchParams, prev)));
-  }, [searchParams]);
+  if (searchKey !== prevSearchKey) {
+    setPrevSearchKey(searchKey);
+    setParams(sanitize(parseUrlParams(searchParams, params)));
+  }
 
   const handleApplyChallenge = useCallback((setup: Record<string, unknown>) => {
     setParams((prev) => sanitize({ ...prev, ...(setup as Partial<Params>) }));

@@ -132,27 +132,35 @@ export default function KinematicsGraphs() {
   }, []);
 
   const [searchParams] = useSearchParams();
+  const searchKey = searchParams.toString();
+  const [prevSearchKey, setPrevSearchKey] = useState(searchKey);
+  const [playbackRate, setPlaybackRate] = useState<0.25 | 0.5 | 1>(1);
   const [params, setParams] = useState<Params>(() =>
     sanitizeParams(parseUrlParams(searchParams, DEFAULT))
   );
 
   // Reactive URL sync so "Load setup into simulation" from Tips & practice works even while mounted
-  useEffect(() => {
-    setParams((prev) => sanitizeParams(parseUrlParams(searchParams, prev)));
-  }, [searchParams]);
+  if (searchKey !== prevSearchKey) {
+    setPrevSearchKey(searchKey);
+    setParams(sanitizeParams(parseUrlParams(searchParams, params)));
+  }
 
   const [showSlope, setShowSlope] = useState(true);
   const [showAreaV, setShowAreaV] = useState(true);
   const [showAreaA, setShowAreaA] = useState(false);
   const [showValues, setShowValues] = useState(false);
 
-  const physicsStep = useCallback((dt: number) => {
-    if (dt <= 0) return;
-    setParams((prev) => {
-      const nextT = Math.min(prev.tMax, prev.tCursor + dt);
-      return { ...prev, tCursor: nextT };
-    });
-  }, []);
+  const physicsStep = useCallback(
+    (rawDt: number) => {
+      const dt = rawDt * playbackRate;
+      if (dt <= 0) return;
+      setParams((prev) => {
+        const nextT = Math.min(prev.tMax, prev.tCursor + dt);
+        return { ...prev, tCursor: nextT };
+      });
+    },
+    [playbackRate]
+  );
 
   const { isRunning, toggle, pause, reset, stepForward, start } = usePhysicsEngine({
     onStep: physicsStep,
@@ -391,6 +399,20 @@ export default function KinematicsGraphs() {
       challengeContent={challengeContent}
       actionsContent={
         <>
+          <div className="sim-speed-seg" role="group" aria-label="Playback speed">
+            {([0.25, 0.5, 1] as const).map((rate) => (
+              <button
+                key={rate}
+                type="button"
+                className={playbackRate === rate ? 'is-active' : undefined}
+                aria-pressed={playbackRate === rate}
+                onClick={() => setPlaybackRate(rate)}
+                title={`Playback rate ${rate}×`}
+              >
+                {rate}×
+              </button>
+            ))}
+          </div>
           <button type="button" onClick={handlePlayToggle}>
             {isRunning ? 'Pause' : 'Play'}
           </button>

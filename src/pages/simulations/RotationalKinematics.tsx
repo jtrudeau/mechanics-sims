@@ -114,13 +114,16 @@ export default function RotationalKinematics() {
   }, []);
 
   const [searchParams] = useSearchParams();
+  const searchKey = searchParams.toString();
+  const [prevSearchKey, setPrevSearchKey] = useState(searchKey);
   const [params, setParams] = useState<Params>(() =>
     sanitizeParams(parseUrlParams(searchParams, DEFAULT))
   );
 
-  useEffect(() => {
-    setParams((prev) => sanitizeParams(parseUrlParams(searchParams, prev)));
-  }, [searchParams]);
+  if (searchKey !== prevSearchKey) {
+    setPrevSearchKey(searchKey);
+    setParams(sanitizeParams(parseUrlParams(searchParams, params)));
+  }
 
   const [playbackRate, setPlaybackRate] = useState<number>(0.5);
   const [vectorView, setVectorView] = useState<VectorView>('both');
@@ -130,6 +133,7 @@ export default function RotationalKinematics() {
   const [showAreaA, setShowAreaA] = useState(false);
   const [showStrobe, setShowStrobe] = useState(true);
   const [showValues, setShowValues] = useState(false);
+  const [isDraggingCursor, setIsDraggingCursor] = useState(false);
 
   const physicsStep = useCallback(
     (dt: number) => {
@@ -224,6 +228,7 @@ export default function RotationalKinematics() {
     if (isInsideGraph(px, py)) {
       if (isRunning) pause();
       draggingCursorRef.current = true;
+      setIsDraggingCursor(true);
       updateCursorFromX(px);
       e.currentTarget.setPointerCapture(e.pointerId);
     }
@@ -243,6 +248,7 @@ export default function RotationalKinematics() {
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (draggingCursorRef.current) {
       draggingCursorRef.current = false;
+      setIsDraggingCursor(false);
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);
       }
@@ -733,7 +739,7 @@ export default function RotationalKinematics() {
                 display: 'block',
                 width: '100%',
                 height: '100%',
-                cursor: hoverGraph || draggingCursorRef.current ? 'ew-resize' : 'default',
+                cursor: hoverGraph || isDraggingCursor ? 'ew-resize' : 'default',
                 touchAction: 'none',
               }}
             />

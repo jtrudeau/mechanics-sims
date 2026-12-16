@@ -111,13 +111,16 @@ const NewtonsFirstLaw: React.FC = () => {
   }, []);
 
   const [searchParams] = useSearchParams();
+  const searchKey = searchParams.toString();
+  const [prevSearchKey, setPrevSearchKey] = useState(searchKey);
   const [params, setParams] = useState<Params>(() =>
     sanitizeParams(parseUrlParams(searchParams, DEFAULT_PARAMS))
   );
 
-  useEffect(() => {
-    setParams((prev) => sanitizeParams(parseUrlParams(searchParams, prev)));
-  }, [searchParams]);
+  if (searchKey !== prevSearchKey) {
+    setPrevSearchKey(searchKey);
+    setParams(sanitizeParams(parseUrlParams(searchParams, params)));
+  }
 
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [showStrobe, setShowStrobe] = useState<boolean>(true);
@@ -145,7 +148,10 @@ const NewtonsFirstLaw: React.FC = () => {
     },
     fixedDt: 0.01,
   });
-  pauseRef.current = pause;
+
+  useEffect(() => {
+    pauseRef.current = pause;
+  }, [pause]);
 
   const handlePlayToggle = () => {
     if (!isRunning && params.tCursor >= T_MAX - 1e-3) {
@@ -199,7 +205,7 @@ const NewtonsFirstLaw: React.FC = () => {
       vSeries: vS,
       trackBounds: { min: mid - span / 2, max: mid + span / 2 },
     };
-  }, [params.mode, params.mass, params.v0, params.F1, params.F2]);
+  }, [params]);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageGen = useCanvasStage(canvasRef);

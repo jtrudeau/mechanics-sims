@@ -85,8 +85,26 @@ export default function ForceTableEquilibrium() {
   }, []);
 
   const [searchParams] = useSearchParams();
-  const [activeCount, setActiveCount] = useState(DEFAULT_ACTIVE_COUNT);
-  const [forces, setForces] = useState<ForceConfig[]>(createDefaultForces);
+  const searchKey = searchParams.toString();
+  const [prevSearchKey, setPrevSearchKey] = useState(searchKey);
+  const [activeCount, setActiveCount] = useState(() => {
+    const ac = searchParams.get('activeCount');
+    return ac ? clamp(Number.parseInt(ac, 10), 2, 4) : DEFAULT_ACTIVE_COUNT;
+  });
+  const [forces, setForces] = useState<ForceConfig[]>(() => {
+    const next = createDefaultForces();
+    for (let i = 0; i < 4; i++) {
+      const mag = searchParams.get(`f${i + 1}`);
+      const ang = searchParams.get(`a${i + 1}`);
+      if (mag !== null && Number.isFinite(Number(mag))) {
+        next[i] = { ...next[i], magnitude: clamp(Number(mag), 0, 20) };
+      }
+      if (ang !== null && Number.isFinite(Number(ang))) {
+        next[i] = { ...next[i], angleDeg: normalizeDeg(Number(ang)) };
+      }
+    }
+    return next;
+  });
   const [pinReleased, setPinReleased] = useState(false);
 
   // Calm low-cognitive-load defaults: only the physical applied forces show initially
@@ -95,28 +113,23 @@ export default function ForceTableEquilibrium() {
   const [showComponents, setShowComponents] = useState(false);
   const [showValues, setShowValues] = useState(false);
 
-  const applyParams = useCallback((sp: URLSearchParams) => {
-    const ac = sp.get('activeCount');
+  if (searchKey !== prevSearchKey) {
+    setPrevSearchKey(searchKey);
+    const ac = searchParams.get('activeCount');
     if (ac) setActiveCount(clamp(Number.parseInt(ac, 10), 2, 4));
-    setForces((prev) => {
-      const next = [...prev];
-      for (let i = 0; i < 4; i++) {
-        const mag = sp.get(`f${i + 1}`);
-        const ang = sp.get(`a${i + 1}`);
-        if (mag !== null && Number.isFinite(Number(mag))) {
-          next[i] = { ...next[i], magnitude: clamp(Number(mag), 0, 20) };
-        }
-        if (ang !== null && Number.isFinite(Number(ang))) {
-          next[i] = { ...next[i], angleDeg: normalizeDeg(Number(ang)) };
-        }
+    const next = [...forces];
+    for (let i = 0; i < 4; i++) {
+      const mag = searchParams.get(`f${i + 1}`);
+      const ang = searchParams.get(`a${i + 1}`);
+      if (mag !== null && Number.isFinite(Number(mag))) {
+        next[i] = { ...next[i], magnitude: clamp(Number(mag), 0, 20) };
       }
-      return next;
-    });
-  }, []);
-
-  useEffect(() => {
-    applyParams(searchParams);
-  }, [searchParams, applyParams]);
+      if (ang !== null && Number.isFinite(Number(ang))) {
+        next[i] = { ...next[i], angleDeg: normalizeDeg(Number(ang)) };
+      }
+    }
+    setForces(next);
+  }
 
   const isDark =
     typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark';

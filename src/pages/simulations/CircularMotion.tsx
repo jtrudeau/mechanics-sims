@@ -69,13 +69,12 @@ export default function CircularMotion() {
   }, []);
 
   const [searchParams] = useSearchParams();
+  const searchKey = searchParams.toString();
+  const [prevSearchKey, setPrevSearchKey] = useState(searchKey);
   const [params, setParams] = useState<Params>(() =>
     sanitizeParams(parseUrlParams(searchParams, DEFAULT_PARAMS))
   );
-
-  useEffect(() => {
-    setParams((prev) => sanitizeParams(parseUrlParams(searchParams, prev)));
-  }, [searchParams]);
+  const [prevW0, setPrevW0] = useState(params.w0);
 
   const [state, setState] = useState(() => ({ theta: 0.55, w: params.w0 }));
   const [playbackRate, setPlaybackRate] = useState<number>(0.5);
@@ -84,9 +83,22 @@ export default function CircularMotion() {
   const [showStrobe, setShowStrobe] = useState(true);
   const [showValues, setShowValues] = useState(false);
   const [hoverPuck, setHoverPuck] = useState(false);
+  const [isDraggingPuck, setIsDraggingPuck] = useState(false);
+
+  if (searchKey !== prevSearchKey) {
+    setPrevSearchKey(searchKey);
+    const next = sanitizeParams(parseUrlParams(searchParams, params));
+    setParams(next);
+    if (next.w0 !== prevW0) {
+      setPrevW0(next.w0);
+      setState((prev) => ({ ...prev, w: next.w0 }));
+    }
+  } else if (params.w0 !== prevW0) {
+    setPrevW0(params.w0);
+    setState((prev) => ({ ...prev, w: params.w0 }));
+  }
 
   useEffect(() => {
-    setState((prev) => ({ ...prev, w: params.w0 }));
     strobeRef.current = { theta: 0, accDt: 0, list: [] };
   }, [params.w0]);
 
@@ -195,6 +207,7 @@ export default function CircularMotion() {
     if (isNearPuckOrRing(px, py)) {
       if (isRunning) pause();
       draggingPuckRef.current = true;
+      setIsDraggingPuck(true);
       updateAngleFromPoint(px, py);
       e.currentTarget.setPointerCapture(e.pointerId);
     }
@@ -214,6 +227,7 @@ export default function CircularMotion() {
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (draggingPuckRef.current) {
       draggingPuckRef.current = false;
+      setIsDraggingPuck(false);
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);
       }
@@ -556,7 +570,7 @@ export default function CircularMotion() {
                 display: 'block',
                 width: '100%',
                 height: '100%',
-                cursor: draggingPuckRef.current ? 'grabbing' : hoverPuck ? 'grab' : 'default',
+                cursor: isDraggingPuck ? 'grabbing' : hoverPuck ? 'grab' : 'default',
                 touchAction: 'none',
               }}
             />

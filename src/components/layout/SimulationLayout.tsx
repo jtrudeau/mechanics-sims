@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   ChevronDown,
@@ -75,7 +75,7 @@ export function SimulationLayout({
 
   usePageTitle(entry ? `${entry.shortTitle} · SN1 Mechanics` : `${title} · SN1 Mechanics`);
 
-  const toggleWide = () => {
+  const toggleWide = useCallback(() => {
     setWideCanvas((w) => {
       const next = !w;
       if (next) {
@@ -86,7 +86,7 @@ export function SimulationLayout({
       }
       return next;
     });
-  };
+  }, [setWideCanvas, setSidebarCollapsed, sidebarCollapsed]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -100,7 +100,7 @@ export function SimulationLayout({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [setWideCanvas, setSidebarCollapsed]);
+  }, [toggleWide]);
 
   const setTab = (tab: 'sim' | 'practice') => {
     const next = new URLSearchParams(searchParams);

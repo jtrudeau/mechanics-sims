@@ -201,13 +201,15 @@ export function ProblemCard({
   const [signHint, setSignHint] = useState(false);
   const [copyStatus, setCopyStatus] = useState<'' | 'Copied' | 'Copy failed'>('');
 
-  useEffect(() => {
+  const [prevHasRecord, setPrevHasRecord] = useState(Boolean(record));
+  if (Boolean(record) !== prevHasRecord) {
+    setPrevHasRecord(Boolean(record));
     if (!record) {
       setFeedback('idle');
       setLocalTriedKeys([]);
       setSignHint(false);
     }
-  }, [record]);
+  }
 
   const copyPrompt = async () => {
     let text = problem.prompt;
@@ -224,7 +226,7 @@ export function ProblemCard({
   };
 
   const submit = () => {
-    let ok = false;
+    let ok: boolean;
     let oppositeSign = false;
     let attemptKey = '';
 

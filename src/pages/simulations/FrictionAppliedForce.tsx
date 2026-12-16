@@ -39,6 +39,18 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 export default function FrictionAppliedForce() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const trackSpanMRef = useRef<number>(4.2);
+  const dragGeomRef = useRef({
+    blockRight: 180,
+    blockCy: 200,
+    vecScalePxPerN: 1.5,
+    plotX: 400,
+    plotY: 28,
+    plotW: 200,
+    plotH: 300,
+    fAxisMax: 60,
+  });
+  const dragModeRef = useRef<'none' | 'plot' | 'force'>('none');
+  const [isDragging, setIsDragging] = useState(false);
   const stageGen = useCanvasStage(canvasRef);
 
   const [fontsReady, setFontsReady] = useState(false);
@@ -56,6 +68,9 @@ export default function FrictionAppliedForce() {
   }, []);
 
   const [searchParams] = useSearchParams();
+  const searchKey = searchParams.toString();
+  const [prevSearchKey, setPrevSearchKey] = useState(searchKey);
+  const [playbackRate, setPlaybackRate] = useState<0.25 | 0.5 | 1>(1);
   const [params, setParams] = useState<Params>(() => {
     const p = parseUrlParams(searchParams, DEFAULT_PARAMS);
     const mass = clamp(p.mass, 1, 10);
@@ -64,20 +79,24 @@ export default function FrictionAppliedForce() {
     const maxF = Math.max(60, Math.ceil((mu_s * mass * g * 1.4) / 10) * 10);
     return { ...p, mass, mu_s, mu_k, F_app: clamp(p.F_app, 0, maxF) };
   });
+  const [state, setState] = useState<{
+    x: number;
+    v: number;
+    t: number;
+    strobe: number[];
+    atBumper: boolean;
+  }>({ x: 0, v: 0, t: 0, strobe: [], atBumper: false });
 
-  useEffect(() => {
-    setState({ x: 0, v: 0, atBumper: false });
-    setParams((prev) => {
-      const p = parseUrlParams(searchParams, prev);
-      const mass = clamp(p.mass, 1, 10);
-      const mu_s = clamp(p.mu_s, 0.05, 1.0);
-      const mu_k = clamp(p.mu_k, 0, mu_s);
-      const maxF = Math.max(60, Math.ceil((mu_s * mass * g * 1.4) / 10) * 10);
-      return { ...p, mass, mu_s, mu_k, F_app: clamp(p.F_app, 0, maxF) };
-    });
-  }, [searchParams]);
-
-  const [state, setState] = useState({ x: 0, v: 0, atBumper: false });
+  if (searchKey !== prevSearchKey) {
+    setPrevSearchKey(searchKey);
+    setState({ x: 0, v: 0, t: 0, strobe: [], atBumper: false });
+    const p = parseUrlParams(searchParams, params);
+    const mass = clamp(p.mass, 1, 10);
+    const mu_s = clamp(p.mu_s, 0.05, 1.0);
+    const mu_k = clamp(p.mu_k, 0, mu_s);
+    const maxF = Math.max(60, Math.ceil((mu_s * mass * g * 1.4) / 10) * 10);
+    setParams({ ...p, mass, mu_s, mu_k, F_app: clamp(p.F_app, 0, maxF) });
+  }
 
   const F_N = params.mass * g;
   const fs_max = params.mu_s * F_N;
@@ -90,7 +109,7 @@ export default function FrictionAppliedForce() {
   const aFree = isSliding ? Math.max(0, (params.F_app - fk) / params.mass) : 0;
 
   const resetMotion = useCallback(() => {
-    setState({ x: 0, v: 0, atBumper: false });
+    setState({ x: 0, v: 0, t: 0, strobe: [], atBumper: false });
   }, []);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -126,7 +145,8 @@ export default function FrictionAppliedForce() {
   };
 
   const physicsStep = useCallback(
-    (dt: number) => {
+    (rawDt: number) => {
+      const dt = rawDt * playbackRate;
       if (dt <= 0) return;
       setState((prev) => {
         if (prev.atBumper) return prev;
@@ -135,33 +155,38 @@ export default function FrictionAppliedForce() {
         const staticCeil = params.mu_s * normal;
         const kineticF = params.mu_k * normal;
 
-        let a = 0;
+        let a: number;
         if (prev.v > 0.02 || params.F_app > staticCeil + 1e-6) {
           a = (params.F_app - kineticF) / params.mass;
         } else {
-          return { x: prev.x, v: 0, atBumper: false };
+          return prev.v === 0 ? prev : { ...prev, v: 0 };
         }
 
         let vNext = prev.v + a * dt;
-        let xNext = prev.x + prev.v * dt + 0.5 * a * dt * dt;
+        const xNext = prev.x + prev.v * dt + 0.5 * a * dt * dt;
+        const tNext = prev.t + dt;
+        let strobe = prev.strobe;
+        if (Math.floor(tNext / 0.25) > Math.floor(prev.t / 0.25)) {
+          strobe = [...prev.strobe.slice(-14), xNext];
+        }
 
         // If user lowered F_app below fk while sliding, block comes smoothly to rest
         if (vNext <= 0) {
           vNext = 0;
           if (params.F_app <= staticCeil) {
-            return { x: xNext, v: 0, atBumper: false };
+            return { x: xNext, v: 0, t: tNext, strobe, atBumper: false };
           }
         }
 
         const maxTravel = trackSpanMRef.current;
         if (xNext >= maxTravel) {
-          return { x: maxTravel, v: 0, atBumper: true };
+          return { x: maxTravel, v: 0, t: tNext, strobe, atBumper: true };
         }
 
-        return { x: xNext, v: vNext, atBumper: false };
+        return { x: xNext, v: vNext, t: tNext, strobe, atBumper: false };
       });
     },
-    [params]
+    [params, playbackRate]
   );
 
   const { isRunning, toggle, pause, reset, stepForward, start } = usePhysicsEngine({
@@ -175,6 +200,65 @@ export default function FrictionAppliedForce() {
       pause();
     }
   }, [state.atBumper, isRunning, pause]);
+
+  const applyForceFromPointer = useCallback((clientX: number, mode: 'plot' | 'force') => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const px = clientX - rect.left;
+    const gRef = dragGeomRef.current;
+    let nextF: number;
+    if (mode === 'plot') {
+      const frac = clamp((px - gRef.plotX) / Math.max(1, gRef.plotW), 0, 1);
+      nextF = Math.round(frac * gRef.fAxisMax * 2) / 2;
+    } else {
+      const dx = Math.max(0, px - gRef.blockRight);
+      nextF = Math.round(clamp(dx / Math.max(0.5, gRef.vecScalePxPerN), 0, gRef.fAxisMax) * 2) / 2;
+    }
+    setParams((prev) => ({ ...prev, F_app: nextF }));
+  }, []);
+
+  const handlePointerDown = useCallback(
+    (e: React.PointerEvent<HTMLCanvasElement>) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const gRef = dragGeomRef.current;
+
+      const inPlot =
+        px >= gRef.plotX - 14 &&
+        px <= gRef.plotX + gRef.plotW + 14 &&
+        py >= gRef.plotY - 10 &&
+        py <= gRef.plotY + gRef.plotH + 14;
+      const nearForce =
+        px >= gRef.blockRight - 18 &&
+        px <= gRef.plotX - 16 &&
+        Math.abs(py - gRef.blockCy) <= 44;
+
+      if (!inPlot && !nearForce) return;
+      const mode = inPlot ? 'plot' : 'force';
+      dragModeRef.current = mode;
+      setIsDragging(true);
+      canvas.setPointerCapture(e.pointerId);
+      applyForceFromPointer(e.clientX, mode);
+    },
+    [applyForceFromPointer]
+  );
+
+  const handlePointerMove = useCallback(
+    (e: React.PointerEvent<HTMLCanvasElement>) => {
+      if (dragModeRef.current === 'none') return;
+      applyForceFromPointer(e.clientX, dragModeRef.current);
+    },
+    [applyForceFromPointer]
+  );
+
+  const clearDrag = useCallback(() => {
+    dragModeRef.current = 'none';
+    setIsDragging(false);
+  }, []);
 
   const handlePlayToggle = () => {
     if (!isRunning && state.atBumper) {
@@ -305,6 +389,19 @@ export default function FrictionAppliedForce() {
     ctx.fillRect(bumperRight - 2 * s, floorY - 20 * s, 4 * s, 10 * s);
     ctx.restore();
     scene.addBox(bumperRight - 4 * s, floorY - 22 * s, 8 * s, 22 * s, 4 * s);
+
+    // Equal-Δt stroboscopic dots along the track when sliding
+    if (state.strobe.length > 0) {
+      ctx.save();
+      ctx.fillStyle = theme.isDark ? 'rgba(251, 191, 36, 0.72)' : 'rgba(91, 33, 182, 0.55)';
+      for (const sx of state.strobe) {
+        const dotX = startCx + Math.min(sx, maxTravelM) * (maxTravelPx / maxTravelM);
+        ctx.beginPath();
+        ctx.arc(dotX, floorY - 4 * s, 2.7 * s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
 
     // Block body + centered parameter label m
     ctx.save();
@@ -630,7 +727,18 @@ export default function FrictionAppliedForce() {
     ctx.lineWidth = 2;
     ctx.stroke();
     ctx.restore();
-  }, [F_N, aFree, fAxisMax, fMag, fk, fontsReady, fs_max, isSliding, params.F_app, stageGen, state.atBumper, state.x, themeRevision]);
+
+    dragGeomRef.current = {
+      blockRight,
+      blockCy,
+      vecScalePxPerN: Math.max(0.8, (52 * s) / refForce),
+      plotX,
+      plotY,
+      plotW,
+      plotH,
+      fAxisMax,
+    };
+  }, [F_N, aFree, fAxisMax, fMag, fk, fontsReady, fs_max, isSliding, params.F_app, stageGen, state.atBumper, state.strobe, state.x, themeRevision]);
 
   const regimeBadge = state.atBumper
     ? { label: 'Stopped at bumper', cls: 'is-stopped' }
@@ -647,6 +755,20 @@ export default function FrictionAppliedForce() {
       challengeContent={challengeContent}
       actionsContent={
         <>
+          <div className="sim-speed-seg" role="group" aria-label="Playback speed">
+            {([0.25, 0.5, 1] as const).map((rate) => (
+              <button
+                key={rate}
+                type="button"
+                className={playbackRate === rate ? 'is-active' : undefined}
+                aria-pressed={playbackRate === rate}
+                onClick={() => setPlaybackRate(rate)}
+                title={`Playback rate ${rate}×`}
+              >
+                {rate}×
+              </button>
+            ))}
+          </div>
           <button type="button" onClick={handlePlayToggle}>
             {isRunning ? 'Pause' : 'Play'}
           </button>
@@ -689,11 +811,28 @@ export default function FrictionAppliedForce() {
                 <InlineMath math="\vec{a}" />
               </span>
             )}
+            <span className="text-muted" style={{ fontSize: 12 }}>
+              Drag <InlineMath math="\vec{F}_{\mathrm{app}}" /> or plot
+            </span>
             <span className={`sim-regime-badge ${regimeBadge.cls}`}>{regimeBadge.label}</span>
           </div>
 
           <div className="sim-stage" style={{ ['--sim-stage-h' as string]: '424px' }}>
-            <canvas ref={canvasRef} style={{ display: 'block', width: '100%', height: '100%' }} />
+            <canvas
+              ref={canvasRef}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={clearDrag}
+              onPointerCancel={clearDrag}
+              onLostPointerCapture={clearDrag}
+              style={{
+                display: 'block',
+                width: '100%',
+                height: '100%',
+                cursor: isDragging ? 'grabbing' : 'ew-resize',
+                touchAction: 'none',
+              }}
+            />
           </div>
 
           {params.showValues && (

@@ -53,6 +53,7 @@ type SimState = {
   energyPerMass: number;
   dissipatedPerMass: number;
   elapsed: number;
+  strobe: number[];
 };
 
 type Metrics = {
@@ -188,13 +189,20 @@ export default function WorkEnergyTrack() {
   }, []);
 
   const [searchParams] = useSearchParams();
+  const searchKey = searchParams.toString();
+  const [prevSearchKey, setPrevSearchKey] = useState(searchKey);
   const [params, setParams] = useState<Params>(() =>
     sanitizeParams(parseUrlParams(searchParams, DEFAULT_PARAMS))
   );
+  const [playbackRate, setPlaybackRate] = useState<number>(0.5);
+  const [showValues, setShowValues] = useState<boolean>(false);
+  const [hoverCart, setHoverCart] = useState<boolean>(false);
+  const [isDraggingCart, setIsDraggingCart] = useState<boolean>(false);
+  const [state, setState] = useState<SimState>(() => createInitialState(params));
 
-  useEffect(() => {
+  if (searchKey !== prevSearchKey) {
+    setPrevSearchKey(searchKey);
     const parsed = parseUrlParams(searchParams, params);
-    // If URL specifies preset without startX, snap startX to that preset's default
     const nextPreset =
       parsed.preset === 'ramp' || parsed.preset === 'valley' || parsed.preset === 'hill'
         ? parsed.preset
@@ -207,13 +215,7 @@ export default function WorkEnergyTrack() {
     });
     setParams(next);
     setState(createInitialState(next));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams]);
-
-  const [playbackRate, setPlaybackRate] = useState<number>(0.5);
-  const [showValues, setShowValues] = useState<boolean>(false);
-  const [hoverCart, setHoverCart] = useState<boolean>(false);
-  const [state, setState] = useState<SimState>(() => createInitialState(params));
+  }
 
   const preset = TRACK_PRESETS[params.preset];
   const metrics = useMemo(() => computeMetrics(params, state), [params, state]);
@@ -330,6 +332,7 @@ export default function WorkEnergyTrack() {
         energyPerMass,
         dissipatedPerMass: 0,
         elapsed: 0,
+        strobe: [],
       });
       return next;
     });
@@ -343,6 +346,7 @@ export default function WorkEnergyTrack() {
     if (Math.hypot(px - cartPx, py - cartPy) < 40 || (px >= boxX && px <= boxX + boxW && py < 390)) {
       if (isRunning) pause();
       draggingCartRef.current = true;
+      setIsDraggingCart(true);
       updateStartFromPx(px);
       e.currentTarget.setPointerCapture(e.pointerId);
     }
@@ -363,6 +367,7 @@ export default function WorkEnergyTrack() {
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (draggingCartRef.current) {
       draggingCartRef.current = false;
+      setIsDraggingCart(false);
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);
       }
@@ -532,7 +537,7 @@ export default function WorkEnergyTrack() {
                 display: 'block',
                 width: '100%',
                 height: '100%',
-                cursor: draggingCartRef.current ? 'grabbing' : hoverCart ? 'grab' : 'pointer',
+                cursor: isDraggingCart ? 'grabbing' : hoverCart ? 'grab' : 'pointer',
                 touchAction: 'none',
               }}
             />
@@ -735,6 +740,7 @@ function createInitialState(params: Params): SimState {
     energyPerMass,
     dissipatedPerMass: 0,
     elapsed: 0,
+    strobe: [],
   };
 }
 
@@ -803,12 +809,19 @@ function advanceState(prev: SimState, dt: number, params: Params): SimState {
     }
   }
 
+  const nextElapsed = prev.elapsed + dt;
+  let strobe = prev.strobe;
+  if (Math.floor(nextElapsed / 0.25) > Math.floor(prev.elapsed / 0.25)) {
+    strobe = [...prev.strobe.slice(-16), x];
+  }
+
   return {
     x,
     direction,
     energyPerMass,
     dissipatedPerMass,
-    elapsed: prev.elapsed + dt,
+    elapsed: nextElapsed,
+    strobe,
   };
 }
 
@@ -972,6 +985,18 @@ function drawTrackScene(
 
   drawEndStop(ctx, mapX(preset.xMin), mapY(preset.y(preset.xMin)), -1, theme);
   drawEndStop(ctx, mapX(preset.xMax), mapY(preset.y(preset.xMax)), 1, theme);
+
+  // Equal-Δt stroboscopic dots along the track rail (bunching at turning points, wide in valleys)
+  if (state.strobe.length > 0) {
+    ctx.save();
+    ctx.fillStyle = theme.isDark ? 'rgba(110, 231, 183, 0.72)' : 'rgba(4, 120, 87, 0.55)';
+    for (const sx of state.strobe) {
+      ctx.beginPath();
+      ctx.arc(mapX(sx), mapY(preset.y(sx)), 2.8 * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
 
   // Turning point markers where E_mech = U_g (K = 0)
   turningPoints.forEach((turnX) => {

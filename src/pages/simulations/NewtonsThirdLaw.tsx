@@ -56,6 +56,8 @@ function computeThirdLaw(m1Raw: number, m2Raw: number, fApp: number) {
 export default function NewtonsThirdLaw() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const maxRunMRef = useRef(3.2);
+  const dragOriginRef = useRef<{ startX: number; startForce: number } | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const stageGen = useCanvasStage(canvasRef);
 
   const [fontsReady, setFontsReady] = useState(false);
@@ -73,6 +75,9 @@ export default function NewtonsThirdLaw() {
   }, []);
 
   const [searchParams] = useSearchParams();
+  const searchKey = searchParams.toString();
+  const [prevSearchKey, setPrevSearchKey] = useState(searchKey);
+  const [playbackRate, setPlaybackRate] = useState<0.25 | 0.5 | 1>(1);
   const [params, setParams] = useState<Params>(() => {
     const p = parseUrlParams(searchParams, DEFAULT_PARAMS);
     return {
@@ -83,25 +88,29 @@ export default function NewtonsThirdLaw() {
       showValues: Boolean(p.showValues),
     };
   });
+  const [state, setState] = useState<{
+    x: number;
+    v: number;
+    t: number;
+    strobe: number[];
+    atBumper: boolean;
+  }>({ x: 0, v: 0, t: 0, strobe: [], atBumper: false });
 
-  useEffect(() => {
-    setState({ x: 0, v: 0, atBumper: false });
-    setParams((prev) => {
-      const p = parseUrlParams(searchParams, prev);
-      return {
-        m1: clamp(p.m1, 0.5, 20),
-        m2: clamp(p.m2, 0.5, 20),
-        F_app: clamp(p.F_app, -50, 50),
-        focus: normalizeFocus(p.focus),
-        showValues: Boolean(p.showValues),
-      };
+  if (searchKey !== prevSearchKey) {
+    setPrevSearchKey(searchKey);
+    setState({ x: 0, v: 0, t: 0, strobe: [], atBumper: false });
+    const p = parseUrlParams(searchParams, params);
+    setParams({
+      m1: clamp(p.m1, 0.5, 20),
+      m2: clamp(p.m2, 0.5, 20),
+      F_app: clamp(p.F_app, -50, 50),
+      focus: normalizeFocus(p.focus),
+      showValues: Boolean(p.showValues),
     });
-  }, [searchParams]);
-
-  const [state, setState] = useState({ x: 0, v: 0, atBumper: false });
+  }
 
   const resetMotion = useCallback(() => {
-    setState({ x: 0, v: 0, atBumper: false });
+    setState({ x: 0, v: 0, t: 0, strobe: [], atBumper: false });
   }, []);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -122,20 +131,26 @@ export default function NewtonsThirdLaw() {
   };
 
   const physicsStep = useCallback(
-    (dt: number) => {
+    (rawDt: number) => {
+      const dt = rawDt * playbackRate;
       if (dt <= 0) return;
       const { a } = computeThirdLaw(params.m1, params.m2, params.F_app);
       setState((prev) => {
         if (prev.atBumper || Math.abs(a) < 1e-6) return prev;
         const vNext = prev.v + a * dt;
         const xNext = prev.x + prev.v * dt + 0.5 * a * dt * dt;
+        const tNext = prev.t + dt;
+        let strobe = prev.strobe;
+        if (Math.floor(tNext / 0.25) > Math.floor(prev.t / 0.25)) {
+          strobe = [...prev.strobe.slice(-14), xNext];
+        }
         const lim = maxRunMRef.current;
-        if (xNext >= lim) return { x: lim, v: 0, atBumper: true };
-        if (xNext <= -lim) return { x: -lim, v: 0, atBumper: true };
-        return { x: xNext, v: vNext, atBumper: false };
+        if (xNext >= lim) return { x: lim, v: 0, t: tNext, strobe, atBumper: true };
+        if (xNext <= -lim) return { x: -lim, v: 0, t: tNext, strobe, atBumper: true };
+        return { x: xNext, v: vNext, t: tNext, strobe, atBumper: false };
       });
     },
-    [params.F_app, params.m1, params.m2]
+    [params.F_app, params.m1, params.m2, playbackRate]
   );
 
   const { isRunning, toggle, pause, reset, stepForward, start } = usePhysicsEngine({
@@ -147,6 +162,32 @@ export default function NewtonsThirdLaw() {
   useEffect(() => {
     if (state.atBumper && isRunning) pause();
   }, [state.atBumper, isRunning, pause]);
+
+  const handlePointerDown = useCallback(
+    (e: React.PointerEvent<HTMLCanvasElement>) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      pause();
+      resetMotion();
+      dragOriginRef.current = { startX: e.clientX, startForce: params.F_app };
+      setIsDragging(true);
+      canvas.setPointerCapture(e.pointerId);
+    },
+    [params.F_app, pause, resetMotion]
+  );
+
+  const handlePointerMove = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
+    const origin = dragOriginRef.current;
+    if (!origin) return;
+    const dx = e.clientX - origin.startX;
+    const nextF = Math.round(clamp(origin.startForce + dx * 0.35, -50, 50));
+    setParams((prev) => ({ ...prev, F_app: nextF }));
+  }, []);
+
+  const clearDrag = useCallback(() => {
+    dragOriginRef.current = null;
+    setIsDragging(false);
+  }, []);
 
   const handlePlayToggle = () => {
     if (!isRunning && state.atBumper) {
@@ -254,6 +295,24 @@ export default function NewtonsThirdLaw() {
     const b1Cy = floorY - b1H / 2;
     const b2Cy = floorY - b2H / 2;
     const highestTop = Math.min(b1Top, b2Top);
+
+    // Equal-Δt stroboscopic dots along the track at the contact seam
+    if (state.strobe.length > 0) {
+      ctx.save();
+      ctx.fillStyle = theme.isDark ? 'rgba(251, 191, 36, 0.72)' : 'rgba(91, 33, 182, 0.55)';
+      for (const sx of state.strobe) {
+        const dotShift = clamp(sx, -maxRunM, maxRunM) * (maxShiftPx / maxRunM);
+        const dotPairLeft = clamp(
+          w / 2 - pairW / 2 + restBias + dotShift,
+          bumperPad,
+          w - bumperPad - pairW
+        );
+        ctx.beginPath();
+        ctx.arc(dotPairLeft + b1W, floorY - 4 * s, 2.7 * s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
 
     // Left & right bumper posts
     for (const bx of [bumperPad - 2, w - bumperPad + 2]) {
@@ -629,7 +688,7 @@ export default function NewtonsThirdLaw() {
         }
       );
     }
-  }, [F12, F21, a, fontsReady, m1, m2, params.F_app, params.focus, stageGen, state.atBumper, state.x, themeRevision]);
+  }, [F12, F21, a, fontsReady, m1, m2, params.F_app, params.focus, stageGen, state.atBumper, state.strobe, state.x, themeRevision]);
 
   return (
     <SimulationLayout
@@ -640,6 +699,20 @@ export default function NewtonsThirdLaw() {
       challengeContent={challengeContent}
       actionsContent={
         <>
+          <div className="sim-speed-seg" role="group" aria-label="Playback speed">
+            {([0.25, 0.5, 1] as const).map((rate) => (
+              <button
+                key={rate}
+                type="button"
+                className={playbackRate === rate ? 'is-active' : undefined}
+                aria-pressed={playbackRate === rate}
+                onClick={() => setPlaybackRate(rate)}
+                title={`Playback rate ${rate}×`}
+              >
+                {rate}×
+              </button>
+            ))}
+          </div>
           <button type="button" onClick={handlePlayToggle}>
             {isRunning ? 'Pause' : 'Play'}
           </button>
@@ -668,7 +741,7 @@ export default function NewtonsThirdLaw() {
               <span className="sim-legend-swatch" aria-hidden="true" />
               <InlineMath math="\vec{F}_{12}" /> (on 2)
             </span>
-            <span className="sim-legend-item" style={{ color: 'var(--primary)' }}>
+            <span className="sim-legend-item" style={{ color: '#0284c7' }}>
               <span className="sim-legend-swatch" aria-hidden="true" />
               <InlineMath math="\vec{F}_{21}" /> (on 1)
             </span>
@@ -688,10 +761,27 @@ export default function NewtonsThirdLaw() {
               <span className="sim-legend-swatch" aria-hidden="true" />
               <InlineMath math="\vec{a}" />
             </span>
+            <span className="text-muted" style={{ marginLeft: 'auto', fontSize: 12 }}>
+              Drag horizontally to vary <InlineMath math="\vec{F}_{\mathrm{app}}" />
+            </span>
           </div>
 
           <div className="sim-stage" style={{ ['--sim-stage-h' as string]: '420px' }}>
-            <canvas ref={canvasRef} style={{ display: 'block', width: '100%', height: '100%' }} />
+            <canvas
+              ref={canvasRef}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={clearDrag}
+              onPointerCancel={clearDrag}
+              onLostPointerCapture={clearDrag}
+              style={{
+                display: 'block',
+                width: '100%',
+                height: '100%',
+                cursor: isDragging ? 'grabbing' : 'ew-resize',
+                touchAction: 'none',
+              }}
+            />
           </div>
 
           {params.showValues && (
@@ -737,8 +827,8 @@ export default function NewtonsThirdLaw() {
               onChange={(e) => setParams((p) => ({ ...p, focus: normalizeFocus(e.target.value) }))}
             >
               <option value="both">Both blocks</option>
-              <option value="block1">Block 1 only (m_1)</option>
-              <option value="block2">Block 2 only (m_2)</option>
+              <option value="block1">Block 1 only (m₁)</option>
+              <option value="block2">Block 2 only (m₂)</option>
             </select>
           </div>
 

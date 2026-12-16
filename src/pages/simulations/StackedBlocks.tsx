@@ -192,6 +192,9 @@ export default function StackedBlocks() {
   const stageGen = useCanvasStage(canvasRef);
   const trackMaxMRef = useRef(2.8);
   const maxSlipMRef = useRef(0.55);
+  const dragGeomRef = useRef({ targetRight: 160, targetCy: 260, pxPerN: 1.5, leftW: 320, maxPull: 60 });
+  const draggingForceRef = useRef(false);
+  const [isDragging, setIsDragging] = useState(false);
 
   const [, setFontsReady] = useState(false);
   const [themeRev, setThemeRev] = useState(0);
@@ -208,20 +211,31 @@ export default function StackedBlocks() {
   }, []);
 
   const [searchParams] = useSearchParams();
+  const searchKey = searchParams.toString();
+  const [prevSearchKey, setPrevSearchKey] = useState(searchKey);
   const [params, setParams] = useState<Params>(() =>
     sanitizeParams(parseUrlParams(searchParams, DEFAULT_PARAMS))
   );
   const [playbackRate, setPlaybackRate] = useState<0.25 | 0.5 | 1>(1);
-  const [motion, setMotion] = useState({ x1: 0, x2: 0, v1: 0, v2: 0, stoppedAtLimit: false });
+  const [motion, setMotion] = useState<{
+    x1: number;
+    x2: number;
+    v1: number;
+    v2: number;
+    t: number;
+    strobe: { x1: number; x2: number }[];
+    stoppedAtLimit: boolean;
+  }>({ x1: 0, x2: 0, v1: 0, v2: 0, t: 0, strobe: [], stoppedAtLimit: false });
+
+  if (searchKey !== prevSearchKey) {
+    setPrevSearchKey(searchKey);
+    setMotion({ x1: 0, x2: 0, v1: 0, v2: 0, t: 0, strobe: [], stoppedAtLimit: false });
+    setParams(sanitizeParams(parseUrlParams(searchParams, params), params));
+  }
 
   const resetMotion = useCallback(() => {
-    setMotion({ x1: 0, x2: 0, v1: 0, v2: 0, stoppedAtLimit: false });
+    setMotion({ x1: 0, x2: 0, v1: 0, v2: 0, t: 0, strobe: [], stoppedAtLimit: false });
   }, []);
-
-  useEffect(() => {
-    resetMotion();
-    setParams((prev) => sanitizeParams(parseUrlParams(searchParams, prev), prev));
-  }, [searchParams, resetMotion]);
 
   const now = useMemo(
     () => evalStackedBlocks(params, motion.v1, motion.v2),
@@ -243,6 +257,11 @@ export default function StackedBlocks() {
         const v2Next = Math.max(0, prev.v2 + ev.a2 * dt);
         const x1Next = prev.x1 + prev.v1 * dt + 0.5 * ev.a1 * dt * dt;
         const x2Next = prev.x2 + prev.v2 * dt + 0.5 * ev.a2 * dt * dt;
+        const tNext = prev.t + dt;
+        let strobe = prev.strobe;
+        if (Math.floor(tNext / 0.2) > Math.floor(prev.t / 0.2)) {
+          strobe = [...prev.strobe.slice(-12), { x1: x1Next, x2: x2Next }];
+        }
 
         const maxTrack = trackMaxMRef.current;
         const maxSlip = maxSlipMRef.current;
@@ -253,6 +272,8 @@ export default function StackedBlocks() {
             x2: x2Next,
             v1: 0,
             v2: 0,
+            t: tNext,
+            strobe,
             stoppedAtLimit: true,
           };
         }
@@ -262,6 +283,8 @@ export default function StackedBlocks() {
           x2: x2Next,
           v1: v1Next,
           v2: v2Next,
+          t: tNext,
+          strobe,
           stoppedAtLimit: false,
         };
       });
@@ -278,6 +301,49 @@ export default function StackedBlocks() {
   useEffect(() => {
     if (motion.stoppedAtLimit && isRunning) pause();
   }, [motion.stoppedAtLimit, isRunning, pause]);
+
+  const applyPullFromPointer = useCallback((clientX: number) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const px = clientX - rect.left;
+    const gRef = dragGeomRef.current;
+    const dx = Math.max(0, px - gRef.targetRight);
+    const nextF = Math.round(clamp(dx / Math.max(0.5, gRef.pxPerN), 0, gRef.maxPull));
+    setParams((prev) => sanitizeParams({ ...prev, fApp: nextF }, prev));
+  }, []);
+
+  const handlePointerDown = useCallback(
+    (e: React.PointerEvent<HTMLCanvasElement>) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const gRef = dragGeomRef.current;
+      if (px > gRef.leftW || px < gRef.targetRight - 28 || Math.abs(py - gRef.targetCy) > 54) return;
+      pause();
+      resetMotion();
+      draggingForceRef.current = true;
+      setIsDragging(true);
+      canvas.setPointerCapture(e.pointerId);
+      applyPullFromPointer(e.clientX);
+    },
+    [applyPullFromPointer, pause, resetMotion]
+  );
+
+  const handlePointerMove = useCallback(
+    (e: React.PointerEvent<HTMLCanvasElement>) => {
+      if (!draggingForceRef.current) return;
+      applyPullFromPointer(e.clientX);
+    },
+    [applyPullFromPointer]
+  );
+
+  const clearDrag = useCallback(() => {
+    draggingForceRef.current = false;
+    setIsDragging(false);
+  }, []);
 
   const handlePlayToggle = () => {
     if (!isRunning && motion.stoppedAtLimit) {
@@ -514,6 +580,23 @@ export default function StackedBlocks() {
       ctx.restore();
     }
 
+    // Equal-Δt stroboscopic dots along the lab-frame track (blue for m1, rose for m2)
+    if (motion.strobe.length > 0) {
+      ctx.save();
+      for (const pt of motion.strobe) {
+        ctx.fillStyle = col1Border;
+        ctx.globalAlpha = 0.6;
+        ctx.beginPath();
+        ctx.arc(startCx + pt.x1 * pxPerM, b1Top - 5 * s, 2.3 * s, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = col2Border;
+        ctx.beginPath();
+        ctx.arc(startCx + pt.x2 * pxPerM, floorY - 4 * s, 2.3 * s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     // Bottom Block m2
     ctx.save();
     ctx.fillStyle = theme.isDark ? '#4a1d35' : '#fce7f3';
@@ -584,9 +667,17 @@ export default function StackedBlocks() {
     const fs = Math.round(14 * s);
 
     // External F_app on Physical Stack
+    const targetRight = params.pullTarget === 'bottom' ? b2Left + b2W : b1Left + b1W;
+    const targetCy = params.pullTarget === 'bottom' ? b2Top + b2H / 2 : b1Top + b1H / 2;
+    dragGeomRef.current = {
+      targetRight,
+      targetCy,
+      pxPerN: Math.max(0.8, (52 * s) / Math.max(maxPullSlider, 40)),
+      leftW,
+      maxPull: maxPullSlider,
+    };
+
     if (params.fApp > 0.15) {
-      const targetRight = params.pullTarget === 'bottom' ? b2Left + b2W : b1Left + b1W;
-      const targetCy = params.pullTarget === 'bottom' ? b2Top + b2H / 2 : b1Top + b1H / 2;
       const appCap = Math.max(20 * s, leftW - targetRight - 18 * s);
       const appLen = Math.min(appCap, clamp((18 + (params.fApp / Math.max(maxPullSlider, 40)) * 52) * s, 20 * s, 60 * s));
       leftScene.drawVectorWithLabel(ctx, {
@@ -1067,15 +1158,26 @@ export default function StackedBlocks() {
           <InlineMath math="\vec{a}_1, \vec{a}_2" />
         </span>
         <span className="text-muted" style={{ marginLeft: 'auto', fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>
-          Slip limit <InlineMath math="F_{\mathrm{crit}}" /> = {now.fCrit.toFixed(1)} N
+          Drag <InlineMath math="\vec{F}_{\mathrm{app}}" /> · <InlineMath math="F_{\mathrm{crit}}" /> = {now.fCrit.toFixed(1)} N
         </span>
       </div>
 
       <div className="sim-stage" style={{ '--sim-stage-h': '440px' } as React.CSSProperties}>
         <canvas
           ref={canvasRef}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={clearDrag}
+          onPointerCancel={clearDrag}
+          onLostPointerCapture={clearDrag}
           aria-label="Stacked blocks motion and exploded free-body diagrams showing normal and friction third-law pairs"
-          style={{ width: '100%', height: '100%', display: 'block' }}
+          style={{
+            width: '100%',
+            height: '100%',
+            display: 'block',
+            cursor: isDragging ? 'grabbing' : 'ew-resize',
+            touchAction: 'none',
+          }}
         />
       </div>
 

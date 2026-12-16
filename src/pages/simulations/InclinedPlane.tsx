@@ -73,9 +73,9 @@ export function evalInclineForces(p: Params, vDown: number) {
   const fDriveDown = fgPar - p.fAppUp;
 
   // Signed friction along -x (positive fUpSlope means friction points UP the ramp)
-  let fUpSlope = 0;
-  let aDown = 0;
-  let regime: 'static' | 'slide-down' | 'slide-up' = 'static';
+  let fUpSlope: number;
+  let aDown: number;
+  let regime: 'static' | 'slide-down' | 'slide-up';
 
   if (vDown > 0.015) {
     regime = 'slide-down';
@@ -142,6 +142,8 @@ export default function InclinedPlane() {
   }, []);
 
   const [searchParams] = useSearchParams();
+  const searchKey = searchParams.toString();
+  const [prevSearchKey, setPrevSearchKey] = useState(searchKey);
   const [params, setParams] = useState<Params>(() =>
     sanitizeParams(parseUrlParams(searchParams, DEFAULT_PARAMS))
   );
@@ -154,14 +156,15 @@ export default function InclinedPlane() {
     atBumper: boolean;
   }>({ sDown: 0, vDown: 0, t: 0, strobe: [], atBumper: false });
 
+  if (searchKey !== prevSearchKey) {
+    setPrevSearchKey(searchKey);
+    setMotion({ sDown: 0, vDown: 0, t: 0, strobe: [], atBumper: false });
+    setParams(sanitizeParams(parseUrlParams(searchParams, params), params));
+  }
+
   const resetMotion = useCallback(() => {
     setMotion({ sDown: 0, vDown: 0, t: 0, strobe: [], atBumper: false });
   }, []);
-
-  useEffect(() => {
-    resetMotion();
-    setParams((prev) => sanitizeParams(parseUrlParams(searchParams, prev), prev));
-  }, [searchParams, resetMotion]);
 
   const now = useMemo(() => evalInclineForces(params, motion.vDown), [params, motion.vDown]);
 
@@ -244,7 +247,7 @@ export default function InclinedPlane() {
       const px = clientX - rect.left;
       const py = clientY - rect.top;
 
-      let nextTheta = params.theta;
+      let nextTheta: number;
       if (mode === 'ramp') {
         const { toeX, toeY } = rampGeomRef.current;
         const dx = Math.max(8, toeX - px);
@@ -260,7 +263,7 @@ export default function InclinedPlane() {
       resetMotion();
       setParams((prev) => (prev.theta === nextTheta ? prev : { ...prev, theta: nextTheta }));
     },
-    [params.theta]
+    [resetMotion]
   );
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {

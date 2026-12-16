@@ -164,21 +164,22 @@ export default function NewtonsSecondLawCart() {
   };
 
   const [searchParams] = useSearchParams();
+  const searchKey = searchParams.toString();
+  const [prevSearchKey, setPrevSearchKey] = useState(searchKey);
+  const [playbackRate, setPlaybackRate] = useState<0.25 | 0.5 | 1>(1);
   const [params, setParams] = useState<Params>(() => {
     const parsed = parseUrlParams(searchParams, DEFAULT_PARAMS);
     return { ...parsed, viewMode: normalizeViewMode(parsed.viewMode) };
   });
-
-  useEffect(() => {
-    setState({ x: 0, v: 0, t: 0, atLimit: false });
-    setParams((prev) => {
-      const parsed = parseUrlParams(searchParams, prev);
-      return { ...parsed, viewMode: normalizeViewMode(parsed.viewMode) };
-    });
-  }, [searchParams]);
-
   const [state, setState] = useState<MotionState>({ x: 0, v: 0, t: 0, atLimit: false });
   const [comparison, setComparison] = useState<ComparisonSetup | null>(null);
+
+  if (searchKey !== prevSearchKey) {
+    setPrevSearchKey(searchKey);
+    setState({ x: 0, v: 0, t: 0, atLimit: false });
+    const parsed = parseUrlParams(searchParams, params);
+    setParams({ ...parsed, viewMode: normalizeViewMode(parsed.viewMode) });
+  }
 
   const resetMotion = useCallback(() => {
     setState({ x: 0, v: 0, t: 0, atLimit: false });
@@ -215,7 +216,8 @@ export default function NewtonsSecondLawCart() {
   };
 
   const physicsStep = useCallback(
-    (dt: number) => {
+    (rawDt: number) => {
+      const dt = rawDt * playbackRate;
       const dynamics = computeDynamics(params);
 
       setState((prev) => {
@@ -223,7 +225,7 @@ export default function NewtonsSecondLawCart() {
 
         const nextT = prev.t + dt;
         let nextX = prev.x;
-        let nextV = prev.v;
+        let nextV: number;
         let nextLimit = prev.atLimit;
 
         if (prev.atLimit) {
@@ -244,7 +246,7 @@ export default function NewtonsSecondLawCart() {
         return { x: nextX, v: nextV, t: nextT, atLimit: nextLimit };
       });
     },
-    [params]
+    [params, playbackRate]
   );
 
   const { isRunning, toggle, pause, reset, stepForward, start } = usePhysicsEngine({
@@ -886,6 +888,20 @@ export default function NewtonsSecondLawCart() {
       challengeContent={challengeContent}
       actionsContent={
         <>
+          <div className="sim-speed-seg" role="group" aria-label="Playback speed">
+            {([0.25, 0.5, 1] as const).map((rate) => (
+              <button
+                key={rate}
+                type="button"
+                className={playbackRate === rate ? 'is-active' : undefined}
+                aria-pressed={playbackRate === rate}
+                onClick={() => setPlaybackRate(rate)}
+                title={`Playback rate ${rate}×`}
+              >
+                {rate}×
+              </button>
+            ))}
+          </div>
           <button type="button" onClick={handlePlayToggle}>
             {isRunning ? 'Pause' : 'Play'}
           </button>

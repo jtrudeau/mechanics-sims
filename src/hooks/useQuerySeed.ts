@@ -9,10 +9,11 @@ export function useQuerySeed<T extends Record<string, unknown>>(
   keys: (keyof T & string)[]
 ): Partial<T> {
   const [searchParams] = useSearchParams();
+  const keysKey = keys.join('|');
 
   return useMemo(() => {
     const out: Partial<T> = {};
-    for (const key of keys) {
+    for (const key of keysKey ? keysKey.split('|') : []) {
       const raw = searchParams.get(key);
       if (raw === null || raw === '') continue;
       const lower = raw.toLowerCase();
@@ -32,7 +33,7 @@ export function useQuerySeed<T extends Record<string, unknown>>(
       (out as Record<string, unknown>)[key] = raw;
     }
     return out;
-  }, [searchParams, keys.join('|')]);
+  }, [searchParams, keysKey]);
 }
 
 export function useQuizMode(): boolean {

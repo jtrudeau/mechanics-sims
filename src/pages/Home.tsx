@@ -94,54 +94,50 @@ export default function Home() {
         </div>
 
         <div className="home-units-stack">
-          {(() => {
-            let seq = 0;
-            return simulationsByTopic().map(({ group, items }) => {
-              const meta = UNIT_META[group];
-              return (
-                <div key={group} className="home-unit-block">
-                  <div className="home-unit-head">
-                    <div className="home-unit-title-row">
-                      <span className="home-unit-badge">{meta.unit}</span>
-                      <h3>{TOPIC_GROUP_LABELS[group]}</h3>
-                      <span className="home-unit-count">
-                        {items.length} {items.length === 1 ? 'figure' : 'figures'}
-                      </span>
-                    </div>
-                    <p className="text-muted home-unit-note">{meta.note}</p>
+          {simulationsByTopic().map(({ group, items }) => {
+            const meta = UNIT_META[group];
+            return (
+              <div key={group} className="home-unit-block">
+                <div className="home-unit-head">
+                  <div className="home-unit-title-row">
+                    <span className="home-unit-badge">{meta.unit}</span>
+                    <h3>{TOPIC_GROUP_LABELS[group]}</h3>
+                    <span className="home-unit-count">
+                      {items.length} {items.length === 1 ? 'figure' : 'figures'}
+                    </span>
                   </div>
-
-                  <div className="home-card-grid">
-                    {items.map((sim) => {
-                      seq += 1;
-                      const numLabel = String(seq).padStart(2, '0');
-                      const Icon = ICON_MAP[sim.icon];
-                      return (
-                        <article key={sim.slug} className="home-card glass-panel">
-                          <div className="home-card-top">
-                            <span className="home-card-index">Fig. {numLabel}</span>
-                            <Icon size={17} className="home-card-icon" aria-hidden="true" />
-                          </div>
-                          <h4>{sim.shortTitle}</h4>
-                          <p className="text-muted home-card-blurb">
-                            <MathText text={sim.blurb} />
-                          </p>
-                          <div className="home-card-actions">
-                            <Link to={sim.simPath} className="btn-link">
-                              Open simulation
-                            </Link>
-                            <Link to={`/problems?sim=${sim.slug}`} className="btn-link secondary">
-                              Split-view problems
-                            </Link>
-                          </div>
-                        </article>
-                      );
-                    })}
-                  </div>
+                  <p className="text-muted home-unit-note">{meta.note}</p>
                 </div>
-              );
-            });
-          })()}
+
+                <div className="home-card-grid">
+                  {items.map((sim) => {
+                    const numLabel = String(simulations.indexOf(sim) + 1).padStart(2, '0');
+                    const Icon = ICON_MAP[sim.icon];
+                    return (
+                      <article key={sim.slug} className="home-card glass-panel">
+                        <div className="home-card-top">
+                          <span className="home-card-index">Fig. {numLabel}</span>
+                          <Icon size={17} className="home-card-icon" aria-hidden="true" />
+                        </div>
+                        <h4>{sim.shortTitle}</h4>
+                        <p className="text-muted home-card-blurb">
+                          <MathText text={sim.blurb} />
+                        </p>
+                        <div className="home-card-actions">
+                          <Link to={sim.simPath} className="btn-link">
+                            Open simulation
+                          </Link>
+                          <Link to={`/problems?sim=${sim.slug}`} className="btn-link secondary">
+                            Split-view problems
+                          </Link>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
         </div>
       </section>
 

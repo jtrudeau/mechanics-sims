@@ -138,17 +138,16 @@ export default function FixedAxisRotation() {
   }, []);
 
   const [searchParams] = useSearchParams();
+  const searchKey = searchParams.toString();
+  const [prevSearchKey, setPrevSearchKey] = useState(searchKey);
   const [params, setParams] = useState<Params>(() =>
     sanitizeParams(parseUrlParams(searchParams, initialParams))
   );
 
-  useEffect(() => {
-    setParams((prev) => sanitizeParams(parseUrlParams(searchParams, prev)));
-  }, [searchParams]);
-
   const [playbackRate, setPlaybackRate] = useState<number>(0.5);
   const [showValues, setShowValues] = useState<boolean>(false);
   const [hoverForceTip, setHoverForceTip] = useState<boolean>(false);
+  const [isDraggingAngle, setIsDraggingAngle] = useState<boolean>(false);
 
   const [state, setState] = useState<RotationState>(() => ({
     theta: 0,
@@ -158,6 +157,37 @@ export default function FixedAxisRotation() {
     altOmega: params.omega0,
     time: 0,
   }));
+
+  const resetSig = `${params.preset}|${params.mass}|${params.size}|${params.omega0}|${params.compareDiskHoop}`;
+  const [prevResetSig, setPrevResetSig] = useState(resetSig);
+
+  if (searchKey !== prevSearchKey) {
+    setPrevSearchKey(searchKey);
+    const next = sanitizeParams(parseUrlParams(searchParams, params));
+    setParams(next);
+    const nextSig = `${next.preset}|${next.mass}|${next.size}|${next.omega0}|${next.compareDiskHoop}`;
+    if (nextSig !== prevResetSig) {
+      setPrevResetSig(nextSig);
+      setState({
+        theta: 0,
+        omega: next.omega0,
+        work: 0,
+        altTheta: 0,
+        altOmega: next.omega0,
+        time: 0,
+      });
+    }
+  } else if (resetSig !== prevResetSig) {
+    setPrevResetSig(resetSig);
+    setState({
+      theta: 0,
+      omega: params.omega0,
+      work: 0,
+      altTheta: 0,
+      altOmega: params.omega0,
+      time: 0,
+    });
+  }
 
   const resetState = useCallback(
     (omega0 = params.omega0) => {
@@ -172,10 +202,6 @@ export default function FixedAxisRotation() {
     },
     [params.omega0]
   );
-
-  useEffect(() => {
-    resetState(params.omega0);
-  }, [params.preset, params.mass, params.size, params.omega0, params.compareDiskHoop, resetState]);
 
   const handlePresetChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const preset = e.target.value as BodyPreset;
@@ -315,6 +341,7 @@ export default function FixedAxisRotation() {
     if (Math.hypot(px - forceX, py - forceY) < 42) {
       if (isRunning) pause();
       draggingAngleRef.current = true;
+      setIsDraggingAngle(true);
       e.currentTarget.setPointerCapture(e.pointerId);
     }
   };
@@ -338,6 +365,7 @@ export default function FixedAxisRotation() {
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (draggingAngleRef.current) {
       draggingAngleRef.current = false;
+      setIsDraggingAngle(false);
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);
       }
@@ -751,7 +779,7 @@ export default function FixedAxisRotation() {
                 display: 'block',
                 width: '100%',
                 height: '100%',
-                cursor: draggingAngleRef.current ? 'grabbing' : hoverForceTip ? 'grab' : 'default',
+                cursor: isDraggingAngle ? 'grabbing' : hoverForceTip ? 'grab' : 'default',
                 touchAction: 'none',
               }}
             />

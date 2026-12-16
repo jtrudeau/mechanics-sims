@@ -280,11 +280,20 @@ export const Dashboard = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const title = useMemo(() => pageTitle(location.pathname), [location.pathname]);
 
-  useEffect(() => {
+  const [prevUrlTheme, setPrevUrlTheme] = useState(urlTheme);
+  if (urlTheme !== prevUrlTheme) {
+    setPrevUrlTheme(urlTheme);
     if (urlTheme === 'dark' || urlTheme === 'light') {
       setTheme(urlTheme);
     }
-  }, [urlTheme]);
+  }
+
+  const [prevPathname, setPrevPathname] = useState(location.pathname);
+  if (location.pathname !== prevPathname) {
+    setPrevPathname(location.pathname);
+    setMobileOpen(false);
+    if (!onSim) setWideCanvas(false);
+  }
 
   useEffect(() => {
     applyTheme(theme);
@@ -299,11 +308,6 @@ export const Dashboard = () => {
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
   }, []);
-
-  useEffect(() => {
-    setMobileOpen(false);
-    if (!onSim) setWideCanvas(false);
-  }, [location.pathname, onSim]);
 
   useEffect(() => {
     if (!mobileOpen) return;
