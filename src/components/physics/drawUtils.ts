@@ -456,6 +456,7 @@ export function drawMixedText(
 
   ctx.save();
   ctx.fillStyle = resolvedColor;
+  ctx.textAlign = 'left';
   ctx.textBaseline = baseline;
 
   // Measure total width including slight italic slant overhang

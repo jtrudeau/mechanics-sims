@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CSS_VAR_FALLBACKS,
   createSceneLayout,
+  drawMixedText,
   measureMixedText,
   placeLabelBeside,
   placeLabelBeyond,
@@ -122,6 +123,28 @@ describe('measureMixedText and anti-cramping SceneLayout', () => {
     const overlapX = Math.min(b1.right, b2.right) - Math.max(b1.left, b2.left);
     const overlapY = Math.min(b1.bottom, b2.bottom) - Math.max(b1.top, b2.top);
     expect(overlapX > 0 && overlapY > 0).toBe(false);
+  });
+  it('resets ctx.textAlign to left inside drawMixedText so centered callers do not overlap segments', () => {
+    const drawnAligns: CanvasTextAlign[] = [];
+    const ctx = stubCanvasCtx();
+    ctx.textAlign = 'center';
+    ctx.fillText = (() => {
+      drawnAligns.push(ctx.textAlign);
+    }) as CanvasRenderingContext2D['fillText'];
+
+    drawMixedText(
+      ctx,
+      100,
+      50,
+      [
+        { text: 'θ', italic: true },
+        { text: 'c', subscript: true, italic: true },
+        { text: ' = 21.8°' },
+      ],
+      { align: 'center', baseline: 'middle' }
+    );
+
+    expect(drawnAligns).toEqual(['left', 'left', 'left']);
   });
 });
 

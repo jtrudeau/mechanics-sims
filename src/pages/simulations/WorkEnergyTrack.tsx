@@ -394,7 +394,7 @@ export default function WorkEnergyTrack() {
       x: 44,
       y: 26,
       w: Math.max(80, trackPaneW - 64),
-      h: Math.max(80, trackPaneH - 76),
+      h: Math.max(80, trackPaneH - 88),
     };
 
     const profile = sampleTrack(preset, 200);

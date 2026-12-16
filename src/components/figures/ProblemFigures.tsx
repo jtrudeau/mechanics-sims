@@ -286,8 +286,49 @@ function GliderPulse() {
   );
 }
 
+function HorizCrate() {
+  return (
+    <Frame viewBox="0 0 360 150">
+      <defs>
+        <ArrowMarker id="ah-hc-blue" color={ACCENT} />
+        <ArrowMarker id="ah-hc-red" color="#b91c1c" />
+      </defs>
+      <line x1="24" y1="104" x2="336" y2="104" stroke={GROUND} strokeWidth="2.2" />
+      <rect x="122" y="58" width="76" height="46" fill="#e0f2fe" stroke={INK} strokeWidth="1.5" />
+      <FigMath x={160} y={82} math="m" anchor="middle" w={32} />
+      <line x1="198" y1="80" x2="262" y2="80" stroke={ACCENT} strokeWidth="2" markerEnd="url(#ah-hc-blue)" />
+      <FigMath x={232} y={64} math="\vec{F}_{\mathrm{app}}" anchor="middle" w={56} color={ACCENT} />
+      <line x1="122" y1="100" x2="76" y2="100" stroke="#b91c1c" strokeWidth="1.8" markerEnd="url(#ah-hc-red)" />
+      <FigMath x={96} y={86} math="\vec{f}" anchor="middle" w={28} color="#b91c1c" />
+      <FigMath x={180} y={124} math="\mu_s = 0.50,\;\mu_k = 0.30" anchor="middle" w={150} />
+      <text x="180" y="142" className="fig-caption">level warehouse floor · static break-away vs steady tow</text>
+    </Frame>
+  );
+}
+
+function StackedBlocksFig() {
+  return (
+    <Frame viewBox="0 0 360 165">
+      <defs>
+        <ArrowMarker id="ah-sb-blue" color={ACCENT} />
+      </defs>
+      <line x1="24" y1="118" x2="336" y2="118" stroke={GROUND} strokeWidth="2.2" />
+      <rect x="108" y="80" width="112" height="38" fill="#fce7f3" stroke={INK} strokeWidth="1.5" />
+      <rect x="128" y="48" width="72" height="32" fill="#e0f2fe" stroke={INK} strokeWidth="1.5" />
+      <FigMath x={164} y={65} math="m_1" anchor="middle" w={36} />
+      <FigMath x={164} y={100} math="m_2" anchor="middle" w={36} />
+      <line x1="220" y1="99" x2="282" y2="99" stroke={ACCENT} strokeWidth="2" markerEnd="url(#ah-sb-blue)" />
+      <FigMath x={252} y={83} math="\vec{F}" anchor="middle" w={32} color={ACCENT} />
+      <FigMath x={84} y={68} math="\mu_s,\;\mu_k" anchor="middle" w={68} />
+      <text x="180" y="146" className="fig-caption">frictionless floor · rough interface between the blocks</text>
+    </Frame>
+  );
+}
+
 const FIGURES = {
   'glider-pulse': GliderPulse,
+  'horiz-crate': HorizCrate,
+  'stacked-blocks': StackedBlocksFig,
   'two-stage-motion': TwoStageMotion,
   'hill-crest': HillCrest,
   'flywheel-rim': FlywheelRim,

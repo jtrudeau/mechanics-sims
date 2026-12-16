@@ -11,7 +11,9 @@ export type SimIconName =
   | 'mountain'
   | 'rotate-cw'
   | 'chart'
-  | 'orbit';
+  | 'orbit'
+  | 'triangle'
+  | 'layers';
 
 export interface RevisionProblem {
   id: string;

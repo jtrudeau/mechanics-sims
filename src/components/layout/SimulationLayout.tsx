@@ -161,7 +161,9 @@ export function SimulationLayout({
                 aria-pressed={active}
                 onClick={() => applyParamSet(preset.params)}
               >
-                {preset.label}
+                <span>
+                  <MathText text={preset.label} />
+                </span>
               </button>
             );
           })}

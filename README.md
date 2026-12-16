@@ -53,12 +53,14 @@ Kinematics, forces, then energy and rotation:
 3. Circular motion
 4. Newton’s first law (inertia & balanced forces)
 5. Force table equilibrium ($\Sigma\vec{F} = \vec{0}$)
-6. Newton’s second law (cart)
-7. Friction
-8. Newton’s third law
-9. Work–energy track
-10. Rotational kinematics
-11. Fixed-axis rotation
+6. Friction (static limit vs kinetic)
+7. Inclined plane & slipping angle ($\theta_c = \arctan\mu_s$)
+8. Newton’s third law (side-by-side contact pairs)
+9. Newton’s second law (cart & hanging mass)
+10. Stacked blocks (friction & 3rd-law pairs)
+11. Work–energy track
+12. Rotational kinematics
+13. Fixed-axis rotation
 
 ## License
 

@@ -43,7 +43,7 @@ export const forTeachers = {
   ],
   suggestedSequence: [
     'Unit 1 — Kinematics: Instantaneous velocity via tangent, Kinematics graphs (slope and area on $x(t)$, $v(t)$, $a(t)$), then Uniform vs non-uniform circular motion.',
-    'Unit 2 — Dynamics & Forces: Newton’s first law (inertia and steady velocity under $\\Sigma\\vec{F} = \\vec{0}$), Static equilibrium on a force table ($\\Sigma\\vec{F} = \\vec{0}$ in 2D), Newton’s second law (cart and hanger), Friction (static limit vs kinetic), and Newton’s third law (action-reaction pairs).',
+    'Unit 2 — Dynamics & Forces: single-body FBDs first — Newton’s first law (inertia and steady velocity under $\\Sigma\\vec{F} = \\vec{0}$), Static equilibrium on a force table ($\\Sigma\\vec{F} = \\vec{0}$ in 2D), Friction (horizontal static limit vs kinetic), and Inclined plane & slipping angle ($F_N = mg\\cos\\theta$, $\\theta_c = \\arctan\\mu_s$); then interacting bodies — Newton’s third law (side-by-side contact pairs), Newton’s second law (cart and hanging mass), and Stacked blocks (vertical normal pair, forward static traction, and kinetic slip).',
     'Unit 3 — Work & Energy: Work and mechanical energy on a track (conservative exchange $K \\leftrightarrow U_g$ and frictional dissipation $W_f$).',
     'Unit 4 — Rotational Dynamics: Rotational kinematics graphs ($\\alpha(t)$, $\\omega(t)$, $\\theta(t)$), followed by Torque and fixed-axis rotation ($\\tau_{\\mathrm{net}} = I\\alpha$).',
     'Assign single-topic Problem sets (/problems?sim=...) for studio groups or homework so students test each step directly in the split pane.',

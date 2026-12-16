@@ -21,6 +21,8 @@ import {
   Info,
   LineChart,
   Orbit,
+  Triangle,
+  Layers,
   ClipboardList,
   type LucideIcon,
 } from 'lucide-react';
@@ -47,6 +49,8 @@ const ICON_MAP: Record<SimIconName, LucideIcon> = {
   'rotate-cw': RotateCw,
   chart: LineChart,
   orbit: Orbit,
+  triangle: Triangle,
+  layers: Layers,
 };
 
 function pageTitle(pathname: string): string {
@@ -190,12 +194,15 @@ const Sidebar = ({
       }}
     >
       <div
+        className="sidebar-header"
         style={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: collapsed ? 'center' : 'space-between',
           gap: '8px',
-          padding: collapsed ? '0 0 24px 0' : '0 12px 22px 14px',
+          padding: collapsed ? '0 0 12px 0' : '0 12px 12px 14px',
+          marginBottom: '6px',
+          borderBottom: '1px solid var(--border-color)',
           overflow: 'hidden',
           whiteSpace: 'nowrap',
         }}
@@ -212,11 +219,11 @@ const Sidebar = ({
                 gap: '6px',
               }}
             >
-              <Box size={16} style={{ flexShrink: 0 }} />
+              <Box size={15} style={{ flexShrink: 0 }} />
               <span>SN1 Mechanics</span>
             </h2>
-            <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
-              Interactive Physics
+            <p style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '1px' }}>
+              203-SN1-RE
             </p>
           </div>
         )}

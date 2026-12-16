@@ -15,6 +15,8 @@ import NewtonsFirstLaw from './pages/simulations/NewtonsFirstLaw';
 import WorkEnergyTrack from './pages/simulations/WorkEnergyTrack';
 import FixedAxisRotation from './pages/simulations/FixedAxisRotation';
 import RotationalKinematics from './pages/simulations/RotationalKinematics';
+import InclinedPlane from './pages/simulations/InclinedPlane';
+import StackedBlocks from './pages/simulations/StackedBlocks';
 import ProblemSetsPage from './pages/ProblemSetsPage';
 
 function App() {
@@ -35,6 +37,8 @@ function App() {
           <Route path="simulations/newtons-second-law-cart" element={<NewtonsSecondLawCart />} />
           <Route path="simulations/newtons-first-law" element={<NewtonsFirstLaw />} />
           <Route path="simulations/force-table-equilibrium" element={<ForceTableEquilibrium />} />
+          <Route path="simulations/inclined-plane" element={<InclinedPlane />} />
+          <Route path="simulations/stacked-blocks" element={<StackedBlocks />} />
           <Route path="simulations/work-energy-track" element={<WorkEnergyTrack />} />
           <Route path="simulations/fixed-axis-rotation" element={<FixedAxisRotation />} />
           <Route path="simulations/rotational-kinematics" element={<RotationalKinematics />} />

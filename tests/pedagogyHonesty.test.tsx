@@ -29,6 +29,8 @@ import ProblemSetsPage from '../src/pages/ProblemSetsPage';
 import SimGuidePage from '../src/pages/SimGuidePage';
 import NewtonsFirstLaw, { evalFirstLawAt } from '../src/pages/simulations/NewtonsFirstLaw';
 import NewtonsThirdLaw from '../src/pages/simulations/NewtonsThirdLaw';
+import InclinedPlane, { evalInclineForces } from '../src/pages/simulations/InclinedPlane';
+import StackedBlocks, { evalStackedBlocks } from '../src/pages/simulations/StackedBlocks';
 import type { PredictionChallenge } from '../src/content/predictionChallenges';
 
 vi.mock('../src/components/physics/drawUtils', () => ({
@@ -206,9 +208,9 @@ describe('tips page', () => {
 });
 
 describe('paper homework and flywheel typesetting', () => {
-  it('labels crest, incline, loop, and unwinding as related checks', () => {
-    const ids = ['hw-cm-1', 'hw-fr-1', 'hw-we-1', 'hw-tx-1'] as const;
-    const sets = [homeworkBySet.circular, homeworkBySet.friction, homeworkBySet.energy, homeworkBySet.torque];
+  it('labels crest, loop, and unwinding as related checks', () => {
+    const ids = ['hw-cm-1', 'hw-we-1', 'hw-tx-1'] as const;
+    const sets = [homeworkBySet.circular, homeworkBySet.energy, homeworkBySet.torque];
     for (const [id, set] of ids.map((id, i) => [id, sets[i]] as const)) {
       const problem = set.find((p) => p.id === id);
       if (!problem) throw new Error(`missing ${id}`);
@@ -235,10 +237,12 @@ describe('paper homework and flywheel typesetting', () => {
     expect(document.body.textContent).not.toContain('Load setup');
   });
 
-  it('asserts the incline parent paper-problem note on hw-fr-1', () => {
-    const incline = homeworkBySet.friction.find((p) => p.id === 'hw-fr-1');
-    if (!incline) throw new Error('missing hw-fr-1');
-    expect(incline.relatedCheckNote ?? '').toMatch(/paper problem/);
+  it('links hw-fr-1 live to the inclined-plane simulation without a paper-problem fallback', () => {
+    const incline = homeworkBySet.incline.find((p) => p.id === 'hw-fr-1');
+    if (!incline) throw new Error('missing hw-fr-1 in incline set');
+    expect(incline.simSlug).toBe('inclined-plane');
+    expect(incline.relatedCheckNote).toBeUndefined();
+    expect(incline.simButtonLabel).toBeUndefined();
     expect(incline.parts.every((p) => !p.relatedCheckNote && !p.simButtonLabel)).toBe(true);
     render(
       <MemoryRouter>
@@ -247,8 +251,8 @@ describe('paper homework and flywheel typesetting', () => {
         </ol>
       </MemoryRouter>
     );
-    expect(document.body.textContent).toContain('paper problem');
-    expect(document.body.textContent).toMatch(/Related check:/);
+    expect(document.body.textContent).not.toContain('paper problem');
+    expect(document.body.textContent).not.toMatch(/Related check:/);
   });
 
   it('shows related-check label and note on the onLoadSetup button branch', () => {
@@ -488,23 +492,104 @@ describe('student numeric parser, unlocked hints, and split-pane embed', () => {
     expect(screen.queryByText('Solution')).toBeNull();
   });
 
-  it('orders Newtons 1st Law and Force Table Equilibrium before Newtons 2nd Law and provides presets on all 11 sims', () => {
-    expect(simulations.length).toBe(11);
+  it('orders Unit 2 as Sequence A (single-body FBDs before interacting bodies) with presets on all 13 sims', () => {
+    expect(simulations.length).toBe(13);
     const forceSlugs = simulations.filter((s) => s.topicGroup === 'forces').map((s) => s.slug);
-    expect(forceSlugs[0]).toBe('newtons-first-law');
-    expect(forceSlugs[1]).toBe('force-table-equilibrium');
-    expect(forceSlugs.indexOf('force-table-equilibrium')).toBeLessThan(
-      forceSlugs.indexOf('newtons-second-law-cart')
-    );
+    expect(forceSlugs).toEqual([
+      'newtons-first-law',
+      'force-table-equilibrium',
+      'friction',
+      'inclined-plane',
+      'newtons-third-law',
+      'newtons-second-law-cart',
+      'stacked-blocks',
+    ]);
 
-    const forceSetIds = problemSets.filter((s) => s.topicGroup === 'forces').map((s) => s.id);
-    expect(forceSetIds[0]).toBe('n1-inertia');
-    expect(forceSetIds[1]).toBe('force-table');
-    expect(forceSetIds.indexOf('force-table')).toBeLessThan(forceSetIds.indexOf('n2-cart'));
+    // Problem sets follow the same order as the simulations they belong to
+    const forceSetSims = problemSets.filter((s) => s.topicGroup === 'forces').map((s) => s.simSlug);
+    expect(forceSetSims).toEqual(forceSlugs);
 
     for (const sim of simulations) {
       expect((sim.presets ?? []).length).toBeGreaterThanOrEqual(3);
+      expect((predictionChallenges[sim.slug] ?? []).length).toBeGreaterThan(0);
     }
+  });
+
+  it('links every problem and homework part to a registered simulation', () => {
+    const slugs = new Set(simulations.map((s) => s.slug));
+    for (const set of problemSets) {
+      expect(slugs.has(set.simSlug)).toBe(true);
+      for (const p of set.problems) {
+        const items = 'parts' in p ? [p, ...p.parts] : [p];
+        for (const item of items) {
+          if ('simSlug' in item && item.simSlug) expect(slugs.has(item.simSlug)).toBe(true);
+        }
+      }
+    }
+    // The rough-incline homework now runs on the incline sim, not as a paper-only check
+    const incline = homeworkBySet['incline']?.[0];
+    expect(incline?.id).toBe('hw-fr-1');
+    expect(incline?.simSlug).toBe('inclined-plane');
+  });
+
+  it('models the incline: F_N = mg cos θ, θc = arctan μs independent of m, and friction reversal under an up-ramp pull', () => {
+    const base = { theta: 30, mass: 4, muS: 0.4, muK: 0.3, fAppUp: 0, showComponents: true, showValues: false };
+    const slide = evalInclineForces(base, 0);
+    expect(slide.normal).toBeCloseTo(4 * 9.8 * Math.cos(Math.PI / 6), 6);
+    expect(slide.regime).toBe('slide-down');
+    expect(slide.aDown).toBeCloseTo(9.8 * (0.5 - 0.3 * Math.cos(Math.PI / 6)), 6); // hw-fr-1d: 2.35 m/s²
+
+    const crit = (Math.atan(0.4) * 180) / Math.PI;
+    expect(evalInclineForces({ ...base, mass: 1 }, 0).thetaCritDeg).toBeCloseTo(crit, 6);
+    expect(evalInclineForces({ ...base, mass: 10 }, 0).thetaCritDeg).toBeCloseTo(crit, 6);
+    expect(evalInclineForces({ ...base, theta: crit - 0.5 }, 0).regime).toBe('static');
+    expect(evalInclineForces({ ...base, theta: crit + 0.5 }, 0).regime).toBe('slide-down');
+
+    // 4 kg on 30°, μs = 0.5, 30 N up-ramp pull: static friction points DOWN the ramp at 10.4 N
+    const pulled = evalInclineForces({ ...base, muS: 0.5, fAppUp: 30 }, 0);
+    expect(pulled.regime).toBe('static');
+    expect(pulled.fUpSlope).toBeCloseTo(-(30 - 19.6), 6);
+
+    withRouter(<InclinedPlane />, '/simulations/inclined-plane?showValues=true');
+    expect(document.body.textContent).not.toContain('NaN');
+    expect(screen.getByText('Presets')).toBeTruthy();
+  });
+
+  it('models stacked blocks: normal pair, forward static friction on m1, and lab-frame slip above F_crit', () => {
+    const base = {
+      pullTarget: 'bottom' as const,
+      m1: 2,
+      m2: 4,
+      fApp: 15,
+      muS: 0.4,
+      muK: 0.25,
+      floorRough: false,
+      showPairs: true,
+      showValues: false,
+    };
+    const locked = evalStackedBlocks(base, 0, 0);
+    expect(locked.regime).toBe('locked');
+    expect(locked.fn21).toBeCloseTo(19.6, 6);
+    expect(locked.fnFloor).toBeCloseTo(58.8, 6);
+    expect(locked.a1).toBeCloseTo(2.5, 6);
+    expect(locked.f21).toBeCloseTo(5, 6); // rightward on m1 (hw-sb-1b)
+    expect(locked.f12).toBeCloseTo(-5, 6);
+    expect(locked.fCrit).toBeCloseTo(23.52, 6); // hw-sb-1c
+
+    const slip = evalStackedBlocks({ ...base, fApp: 33 }, 0, 0);
+    expect(slip.regime).toBe('slip');
+    expect(slip.a1).toBeCloseTo(0.25 * 9.8, 6); // still rightward in the lab frame
+    expect(slip.a2).toBeCloseTo((33 - 4.9) / 4, 6); // hw-sb-1d: 7.03 m/s²
+
+    // Pull on the top block: no-slip limit is μs m1 g (1 + m1/m2) on a smooth floor
+    const top = evalStackedBlocks({ ...base, pullTarget: 'top', fApp: 9 }, 0, 0);
+    expect(top.regime).toBe('locked');
+    expect(top.fCrit).toBeCloseTo(0.4 * 2 * 9.8 * 1.5, 6);
+    expect(top.f12).toBeGreaterThan(0); // friction drags m2 forward
+
+    withRouter(<StackedBlocks />, '/simulations/stacked-blocks?showValues=true');
+    expect(document.body.textContent).not.toContain('NaN');
+    expect(screen.getByText('Presets')).toBeTruthy();
   });
 
   it('models Newtons 1st Law steady balance and 1.0 s pulse-then-coast accurately and renders cleanly', () => {

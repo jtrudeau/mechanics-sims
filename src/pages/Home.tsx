@@ -12,13 +12,34 @@ import {
   GraduationCap,
   LineChart,
   Orbit,
+  Triangle,
+  Layers,
   ClipboardList,
   type LucideIcon,
 } from 'lucide-react';
-import { simulations, TOPIC_GROUP_LABELS } from '../content/simulations';
-import type { SimIconName } from '../content/types';
+import { simulations, simulationsByTopic, TOPIC_GROUP_LABELS } from '../content/simulations';
+import type { SimIconName, TopicGroup } from '../content/types';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { MathText } from '../components/MathText';
+
+const UNIT_META: Record<TopicGroup, { unit: string; note: string }> = {
+  kinematics: {
+    unit: 'Unit 1',
+    note: 'Derivatives, definite integrals on motion graphs, and radial/tangential acceleration in 2D.',
+  },
+  forces: {
+    unit: 'Unit 2',
+    note: 'Single-body free-body diagrams and tilted axes first, then coupled multi-body constraints and third-law pairs.',
+  },
+  energy: {
+    unit: 'Unit 3',
+    note: 'Conservative exchange between kinetic and gravitational potential energy alongside frictional dissipation.',
+  },
+  rotation: {
+    unit: 'Unit 4',
+    note: 'Angular motion graphs followed by torque, moment of inertia, and disk-vs-hoop comparison.',
+  },
+};
 
 const ICON_MAP: Record<SimIconName, LucideIcon> = {
   activity: Activity,
@@ -32,6 +53,8 @@ const ICON_MAP: Record<SimIconName, LucideIcon> = {
   'rotate-cw': RotateCw,
   chart: LineChart,
   orbit: Orbit,
+  triangle: Triangle,
+  layers: Layers,
 };
 
 export default function Home() {
@@ -64,34 +87,61 @@ export default function Home() {
 
       <section id="simulations" className="home-sims">
         <div className="home-section-head">
-          <h2>Simulations</h2>
+          <h2>Simulations by course unit</h2>
           <p className="text-muted">
-            {simulations.length} topics spanning kinematics, Newton’s laws, energy, and rotation.
+            {simulations.length} interactive figures ordered to match the 203-SN1-RE mechanics progression.
           </p>
         </div>
 
-        <div className="home-card-grid">
-          {simulations.map((sim) => {
-            const Icon = ICON_MAP[sim.icon];
-            return (
-              <article key={sim.slug} className="home-card glass-panel">
-                <div className="home-card-top">
-                  <span className="topic-chip">{TOPIC_GROUP_LABELS[sim.topicGroup]}</span>
-                  <Icon size={18} className="home-card-icon" />
+        <div className="home-units-stack">
+          {(() => {
+            let seq = 0;
+            return simulationsByTopic().map(({ group, items }) => {
+              const meta = UNIT_META[group];
+              return (
+                <div key={group} className="home-unit-block">
+                  <div className="home-unit-head">
+                    <div className="home-unit-title-row">
+                      <span className="home-unit-badge">{meta.unit}</span>
+                      <h3>{TOPIC_GROUP_LABELS[group]}</h3>
+                      <span className="home-unit-count">
+                        {items.length} {items.length === 1 ? 'figure' : 'figures'}
+                      </span>
+                    </div>
+                    <p className="text-muted home-unit-note">{meta.note}</p>
+                  </div>
+
+                  <div className="home-card-grid">
+                    {items.map((sim) => {
+                      seq += 1;
+                      const numLabel = String(seq).padStart(2, '0');
+                      const Icon = ICON_MAP[sim.icon];
+                      return (
+                        <article key={sim.slug} className="home-card glass-panel">
+                          <div className="home-card-top">
+                            <span className="home-card-index">Fig. {numLabel}</span>
+                            <Icon size={17} className="home-card-icon" aria-hidden="true" />
+                          </div>
+                          <h4>{sim.shortTitle}</h4>
+                          <p className="text-muted home-card-blurb">
+                            <MathText text={sim.blurb} />
+                          </p>
+                          <div className="home-card-actions">
+                            <Link to={sim.simPath} className="btn-link">
+                              Open simulation
+                            </Link>
+                            <Link to={`/problems?sim=${sim.slug}`} className="btn-link secondary">
+                              Split-view problems
+                            </Link>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
                 </div>
-                <h3>{sim.shortTitle}</h3>
-                <p className="text-muted home-card-blurb"><MathText text={sim.blurb} /></p>
-                <div className="home-card-actions">
-                  <Link to={sim.simPath} className="btn-link">
-                    Open simulation
-                  </Link>
-                  <Link to={`/problems?sim=${sim.slug}`} className="btn-link secondary">
-                    Split-view problems
-                  </Link>
-                </div>
-              </article>
-            );
-          })}
+              );
+            });
+          })()}
         </div>
       </section>
 

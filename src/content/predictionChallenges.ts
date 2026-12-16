@@ -563,4 +563,208 @@ export const predictionChallenges: Record<string, PredictionChallenge[]> = {
         'Compare the dashed secant line against the tangent line at $t_1 = 2.0\\text{ s}$ when $\\Delta t = 0.1\\text{ s}$.',
     },
   ],
+
+  'inclined-plane': [
+    {
+      id: 'inc-mass-repose',
+      simSlug: 'inclined-plane',
+      topicTitle: 'Mass and the Critical Slipping Angle',
+      question:
+        'A $2.0\\text{ kg}$ wooden block begins to slip from rest when the ramp angle reaches $\\theta_c = 21.8^\\circ$ ($\\mu_s = 0.40$). You replace it with an $8.0\\text{ kg}$ block of the same wood on the same ramp. At what angle does the heavier block begin to slip?',
+      options: [
+        {
+          id: 'A',
+          label: 'At a smaller angle, because $mg\\sin\\theta$ is four times larger',
+          isCorrect: false,
+          explanation:
+            'Down-slope weight $mg\\sin\\theta$ quadruples, and the normal force $F_N = mg\\cos\\theta$ quadruples too, raising $f_{s,\\max} = \\mu_s mg\\cos\\theta$ by the exact same factor.',
+        },
+        {
+          id: 'B',
+          label: 'At a larger angle, because quadruple weight presses it harder into the ramp',
+          isCorrect: false,
+          explanation:
+            'Although $f_{s,\\max} = \\mu_s mg\\cos\\theta$ quadruples, the down-slope pull $mg\\sin\\theta$ also quadruples.',
+        },
+        {
+          id: 'C',
+          label: 'At the same angle $\\theta_c = 21.8^\\circ$, because $m$ cancels in $\\tan\\theta_c = \\mu_s$',
+          isCorrect: true,
+          explanation:
+            'Setting $mg\\sin\\theta_c = \\mu_s mg\\cos\\theta_c$ divides out $mg$, giving $\\tan\\theta_c = \\mu_s = 0.40 \\implies \\theta_c = 21.8^\\circ$ regardless of mass.',
+        },
+      ],
+      testSetup: { theta: 21.5, mass: 8, muS: 0.4, muK: 0.3, fAppUp: 0 },
+      observePrompt:
+        'Check the $\\theta_c$ vertical marker on the right-hand plot, then vary $m$ between $1\\text{ kg}$ and $10\\text{ kg}$ to verify $\\theta_c$ does not move.',
+    },
+    {
+      id: 'inc-normal-tilt',
+      simSlug: 'inclined-plane',
+      topicTitle: 'Static Friction vs. Static Limit While Tilting',
+      question:
+        'A block remains at rest while the ramp is slowly tilted from $\\theta = 10^\\circ$ to $\\theta = 20^\\circ$ (still below $\\theta_c$, with $F_{\\mathrm{app}} = 0$). How do actual static friction $f_s$ and the maximum available static friction $f_{s,\\max}$ change?',
+      options: [
+        {
+          id: 'A',
+          label: 'Both $f_s$ and $f_{s,\\max}$ stay constant because the block has not moved',
+          isCorrect: false,
+          explanation:
+            'Equilibrium requires $f_s = mg\\sin\\theta$, which grows with $\\theta$, while $F_N = mg\\cos\\theta$ shrinks.',
+        },
+        {
+          id: 'B',
+          label: '$f_s = mg\\sin\\theta$ increases while $f_{s,\\max} = \\mu_s mg\\cos\\theta$ decreases',
+          isCorrect: true,
+          explanation:
+            'Increasing $\\theta$ raises $\\sin\\theta$ (more down-slope pull to balance) and lowers $\\cos\\theta$ (smaller normal force $F_N$, reducing the static ceiling). Slipping occurs where the rising and falling curves meet.',
+        },
+        {
+          id: 'C',
+          label: 'Both $f_s$ and $f_{s,\\max}$ increase together until $\\theta = 45^\\circ$',
+          isCorrect: false,
+          explanation:
+            '$f_{s,\\max} = \\mu_s F_N = \\mu_s mg\\cos\\theta$ decreases monotonically as $\\theta$ increases from $0^\\circ$.',
+        },
+      ],
+      testSetup: { theta: 20, mass: 4, muS: 0.5, muK: 0.3, fAppUp: 0 },
+      observePrompt:
+        'Compare the rising solid curve $mg\\sin\\theta$ against the falling dashed curve $f_{s,\\max}(\\theta)$ on $[10^\\circ, 20^\\circ]$.',
+    },
+    {
+      id: 'inc-upward-pull',
+      simSlug: 'inclined-plane',
+      topicTitle: 'Friction Direction Under an Up-Ramp Pull',
+      question:
+        'A $4.0\\text{ kg}$ block sits on a $30^\\circ$ ramp ($mg\\sin 30^\\circ = 19.6\\text{ N}$, $\\mu_s = 0.50 \\implies f_{s,\\max} = 17.0\\text{ N}$). An external rope pulls UP the ramp with $F_{\\mathrm{app}} = 30.0\\text{ N}$. Which way does friction act on the block?',
+      options: [
+        {
+          id: 'A',
+          label: 'Up the ramp, because gravity always pulls the block down the slope',
+          isCorrect: false,
+          explanation:
+            'Because $F_{\\mathrm{app}} = 30.0\\text{ N}$ exceeds $mg\\sin 30^\\circ = 19.6\\text{ N}$, the block tends to slip UP the ramp relative to the surface.',
+        },
+        {
+          id: 'B',
+          label: 'Down the ramp with magnitude $10.4\\text{ N}$, holding the block at rest',
+          isCorrect: true,
+          explanation:
+            'Net upward tendency is $30.0 - 19.6 = 10.4\\text{ N} \\le f_{s,\\max} = 17.0\\text{ N}$. Static friction therefore points down the ramp at $10.4\\text{ N}$ and keeps $a_x = 0$.',
+        },
+        {
+          id: 'C',
+          label: 'Down the ramp at kinetic value $f_k$, while the block accelerates up the slope',
+          isCorrect: false,
+          explanation:
+            'Upward break-away requires $F_{\\mathrm{app}} > 19.6 + 17.0 = 36.6\\text{ N}$; at $30.0\\text{ N}$, static friction holds.',
+        },
+      ],
+      testSetup: { theta: 30, mass: 4, muS: 0.5, muK: 0.3, fAppUp: 30 },
+      observePrompt:
+        'Observe $\\vec{f}_s$ pointing down the slope along the contact surface while the status plate confirms Static hold.',
+    },
+  ],
+
+  'stacked-blocks': [
+    {
+      id: 'sb-traction-direction',
+      simSlug: 'stacked-blocks',
+      topicTitle: 'What Accelerates the Top Block?',
+      question:
+        'Block $m_1 = 2.0\\text{ kg}$ rests on $m_2 = 4.0\\text{ kg}$ on a frictionless floor ($\\mu_s = 0.40$). A $12\\text{ N}$ rightward pull is applied to the bottom block $m_2$ only, and the two blocks accelerate rightward together at $2.0\\text{ m/s}^2$. What horizontal force acts on $m_1$?',
+      options: [
+        {
+          id: 'A',
+          label: 'Leftward friction of $4.0\\text{ N}$, because friction opposes rightward motion',
+          isCorrect: false,
+          explanation:
+            'Friction opposes *relative* slipping between surfaces, not lab-frame motion. A leftward force on $m_1$ would accelerate $m_1$ to the left.',
+        },
+        {
+          id: 'B',
+          label: 'Rightward static friction $\\vec{f}_{21} = +4.0\\text{ N}$ exerted by $m_2$ on $m_1$',
+          isCorrect: true,
+          explanation:
+            'No external rope touches $m_1$. By $\\Sigma F_x = m_1 a_1$, the only horizontal force available to accelerate $m_1$ rightward at $2.0\\text{ m/s}^2$ is rightward static friction $f_{21} = (2.0)(2.0) = +4.0\\text{ N}$ from $m_2$.',
+        },
+        {
+          id: 'C',
+          label: 'The $12\\text{ N}$ pull acts directly on both blocks equally',
+          isCorrect: false,
+          explanation:
+            '$\\vec{F}_{\\mathrm{app}}$ is a contact force applied to $m_2$ alone; $m_1$ feels only forces from objects touching $m_1$ ($m_2$ and gravity).',
+        },
+      ],
+      testSetup: { pullTarget: 'bottom', m1: 2, m2: 4, fApp: 12, muS: 0.4, muK: 0.25, floorRough: false },
+      observePrompt:
+        'Check the isolated FBD of $m_1$ on the right: $\\vec{f}_{21}$ points rightward while its partner $\\vec{f}_{12}$ points leftward on $m_2$.',
+    },
+    {
+      id: 'sb-slip-lab-frame',
+      simSlug: 'stacked-blocks',
+      topicTitle: 'Slipping Above the Threshold (Lab Frame vs. Truck Bed)',
+      question:
+        'On the same stack ($m_1 = 2.0\\text{ kg}$ on $m_2 = 4.0\\text{ kg}$, $\\mu_s = 0.40, \\mu_k = 0.25$, smooth floor), $m_2$ is yanked rightward with $F_{\\mathrm{app}} = 33\\text{ N}$, exceeding $F_{\\mathrm{crit}} = 23.5\\text{ N}$ so the blocks slip. While $m_1$ is still on top of $m_2$, which way does $m_1$ accelerate relative to the room?',
+      options: [
+        {
+          id: 'A',
+          label: 'Leftward, because $m_1$ slides toward the back edge of $m_2$',
+          isCorrect: false,
+          explanation:
+            '$m_1$ moves leftward *relative to $m_2$* only because $m_2$ accelerates rightward faster than $m_1$ does.',
+        },
+        {
+          id: 'B',
+          label: 'Zero acceleration—it stays stationary in the room while $m_2$ pulls out from under it',
+          isCorrect: false,
+          explanation:
+            'Zero acceleration would require $\\mu_k = 0$ (a frictionless interface). With $\\mu_k = 0.25$, kinetic friction pulls $m_1$ forward.',
+        },
+        {
+          id: 'C',
+          label: 'Rightward at $a_1 = +\\mu_k g = +2.45\\text{ m/s}^2$ (slower than $a_2 = +7.03\\text{ m/s}^2$)',
+          isCorrect: true,
+          explanation:
+            'As $m_2$ slides rightward beneath $m_1$, kinetic friction from $m_2$ on $m_1$ points *rightward* ($f_{21} = +\\mu_k m_1 g = +4.90\\text{ N}$), giving $a_1 = +2.45\\text{ m/s}^2$ in the lab frame while $a_2 = (33 - 4.90)/4.0 = +7.03\\text{ m/s}^2$.',
+        },
+      ],
+      testSetup: { pullTarget: 'bottom', m1: 2, m2: 4, fApp: 33, muS: 0.4, muK: 0.25, floorRough: false },
+      observePrompt:
+        'Press Play and compare $\\vec{a}_1$ and $\\vec{a}_2$ in the upper kinematic lane: both point right while the seam mark separates.',
+    },
+    {
+      id: 'sb-normal-pair',
+      simSlug: 'stacked-blocks',
+      topicTitle: 'Normal Force Third-Law Partner',
+      question:
+        'Block $m_1 = 2.0\\text{ kg}$ rests on $m_2 = 4.0\\text{ kg}$ ($F_{\\mathrm{app}} = 0$). Which force is the Newton’s third-law partner of the upward normal force $\\vec{F}_{N,21}$ ($19.6\\text{ N}$) exerted by $m_2$ on $m_1$?',
+      options: [
+        {
+          id: 'A',
+          label: 'The downward gravitational force $\\vec{F}_{g,1}$ ($19.6\\text{ N}$) on $m_1$',
+          isCorrect: false,
+          explanation:
+            '$\\vec{F}_{N,21}$ and $\\vec{F}_{g,1}$ both act on $m_1$ and have different physical natures (contact vs. gravitational). Their equality is Newton’s first law on $m_1$, not Newton’s third law.',
+        },
+        {
+          id: 'B',
+          label: 'The downward normal force $\\vec{F}_{N,12}$ ($19.6\\text{ N}$) exerted by $m_1$ on $m_2$',
+          isCorrect: true,
+          explanation:
+            'Swapping agent and object (“normal from $m_2$ on $m_1$” $\\leftrightarrow$ “normal from $m_1$ on $m_2$”) gives $\\vec{F}_{N,12}$ downward on $m_2$, which is why the floor must supply $F_{N,\\mathrm{fl}} = F_{g,2} + F_{N,12} = 58.8\\text{ N}$.',
+        },
+        {
+          id: 'C',
+          label: 'The upward floor normal force $\\vec{F}_{N,\\mathrm{fl}}$ ($58.8\\text{ N}$) on $m_2$',
+          isCorrect: false,
+          explanation:
+            '$\\vec{F}_{N,\\mathrm{fl}}$ is an interaction between the floor and $m_2$, with magnitude $(m_1 + m_2)g = 58.8\\text{ N} \\neq 19.6\\text{ N}$.',
+        },
+      ],
+      testSetup: { pullTarget: 'bottom', m1: 2, m2: 4, fApp: 0, muS: 0.4, muK: 0.25, floorRough: false, showPairs: true },
+      observePrompt:
+        'Inspect the teal normal pair $\\vec{F}_{N,21}$ (up on $m_1$) and $\\vec{F}_{N,12}$ (down on $m_2$) in the Exploded FBDs.',
+    },
+  ],
 };

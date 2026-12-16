@@ -11,6 +11,8 @@ import { workEnergyTrackGuide } from './guides/work-energy-track';
 import { fixedAxisRotationGuide } from './guides/fixed-axis-rotation';
 import { kinematicsGraphsGuide } from './guides/kinematics-graphs';
 import { rotationalKinematicsGuide } from './guides/rotational-kinematics';
+import { inclinedPlaneGuide } from './guides/inclined-plane';
+import { stackedBlocksGuide } from './guides/stacked-blocks';
 
 export const simulations: SimulationEntry[] = [
   // ── Unit 1: Kinematics ──
@@ -67,7 +69,7 @@ export const simulations: SimulationEntry[] = [
     guide: circularMotionGuide,
   },
 
-  // ── Unit 2: Dynamics & Forces (1st Law & Equilibrium before 2nd Law) ──
+  // ── Unit 2: Dynamics & Forces (single-body FBDs, then interacting bodies) ──
   {
     slug: 'newtons-first-law',
     title: "Newton's 1st Law: Inertia and Balanced Forces",
@@ -104,6 +106,58 @@ export const simulations: SimulationEntry[] = [
     guide: forceTableGuide,
   },
   {
+    slug: 'friction',
+    title: 'Friction vs Applied Force',
+    shortTitle: 'Friction vs Applied Force',
+    topicGroup: 'forces',
+    blurb: 'Identify the static friction threshold $f_{s,\\max}$ and the transition to kinetic friction $f_k$.',
+    icon: 'box',
+    simPath: '/simulations/friction',
+    guidePath: '/guides/friction',
+    learningGoalOneLiner: 'Relate static and kinetic friction to the free-body diagram.',
+    presets: [
+      { id: 'below-limit', label: 'Static hold (below limit)', params: { mass: 4, mu_s: 0.5, mu_k: 0.3, F_app: 12 } },
+      { id: 'at-threshold', label: 'At static limit', params: { mass: 4, mu_s: 0.5, mu_k: 0.3, F_app: 19.6 } },
+      { id: 'sliding', label: 'Kinetic sliding', params: { mass: 4, mu_s: 0.5, mu_k: 0.3, F_app: 28 } },
+    ],
+    guide: frictionGuide,
+  },
+  {
+    slug: 'inclined-plane',
+    title: 'Inclined Plane & Slipping Angle',
+    shortTitle: 'Inclined Plane',
+    topicGroup: 'forces',
+    blurb: 'Tilted axes, $F_N = mg\\cos\\theta$, and the critical angle $\\theta_c = \\arctan\\mu_s$ where static hold gives way to sliding.',
+    icon: 'triangle',
+    simPath: '/simulations/inclined-plane',
+    guidePath: '/guides/inclined-plane',
+    learningGoalOneLiner: 'Resolve $\\vec{F}_g$ along a tilted axis and find the slipping angle $\\theta_c = \\arctan\\mu_s$.',
+    presets: [
+      { id: 'below-slip', label: 'Static hold (20°)', params: { theta: 20, mass: 4, muS: 0.4, muK: 0.3, fAppUp: 0 } },
+      { id: 'near-critical', label: 'Just below $\\theta_c$ (26.5°, $\\mu_s = 0.5$)', params: { theta: 26.5, mass: 4, muS: 0.5, muK: 0.3, fAppUp: 0 } },
+      { id: 'sliding-down', label: 'Sliding down (35°)', params: { theta: 35, mass: 4, muS: 0.4, muK: 0.3, fAppUp: 0 } },
+      { id: 'frictionless', label: 'Frictionless ramp (30°)', params: { theta: 30, mass: 4, muS: 0, muK: 0, fAppUp: 0 } },
+    ],
+    guide: inclinedPlaneGuide,
+  },
+  {
+    slug: 'newtons-third-law',
+    title: "Newton's 3rd Law",
+    shortTitle: "Newton's 3rd Law",
+    topicGroup: 'forces',
+    blurb: 'Equal-and-opposite contact pairs $\\vec{F}_{12} = -\\vec{F}_{21}$ for two blocks pushed side by side.',
+    icon: 'arrow-right',
+    simPath: '/simulations/newtons-third-law',
+    guidePath: '/guides/newtons-third-law',
+    learningGoalOneLiner: 'Distinguish a third-law pair from the net force that produces $\\vec{a}$.',
+    presets: [
+      { id: 'light-pushes-heavy', label: 'Light pushes heavy (1 : 4)', params: { m1: 1, m2: 4, F_app: 20, focus: 'both' } },
+      { id: 'heavy-pushes-light', label: 'Heavy pushes light (4 : 1)', params: { m1: 4, m2: 1, F_app: 20, focus: 'both' } },
+      { id: 'equal-masses', label: 'Equal masses', params: { m1: 2.5, m2: 2.5, F_app: 20, focus: 'both' } },
+    ],
+    guide: newtonsThirdLawGuide,
+  },
+  {
     slug: 'newtons-second-law-cart',
     title: "Newton's 2nd Law: Cart and Hanging Mass",
     shortTitle: "Newton's 2nd Law Cart",
@@ -122,38 +176,22 @@ export const simulations: SimulationEntry[] = [
     guide: newtonsSecondLawCartGuide,
   },
   {
-    slug: 'friction',
-    title: 'Friction vs Applied Force',
-    shortTitle: 'Friction vs Applied Force',
+    slug: 'stacked-blocks',
+    title: 'Stacked Blocks: Friction & 3rd-Law Pairs',
+    shortTitle: 'Stacked Blocks',
     topicGroup: 'forces',
-    blurb: 'Identify the static friction threshold $f_{s,\\max}$ and the transition to kinetic friction $f_k$.',
-    icon: 'box',
-    simPath: '/simulations/friction',
-    guidePath: '/guides/friction',
-    learningGoalOneLiner: 'Relate static and kinetic friction to the free-body diagram.',
+    blurb: 'Normal and friction pairs between stacked blocks, forward static friction on the top block, and the slipping threshold.',
+    icon: 'layers',
+    simPath: '/simulations/stacked-blocks',
+    guidePath: '/guides/stacked-blocks',
+    learningGoalOneLiner: 'Identify both third-law pairs at the interface and find the pull at which the blocks start to slip.',
     presets: [
-      { id: 'below-limit', label: 'Static hold (below limit)', params: { mass: 4, mu_s: 0.5, mu_k: 0.3, F_app: 12 } },
-      { id: 'at-threshold', label: 'At static limit', params: { mass: 4, mu_s: 0.5, mu_k: 0.3, F_app: 19.6 } },
-      { id: 'sliding', label: 'Kinetic sliding', params: { mass: 4, mu_s: 0.5, mu_k: 0.3, F_app: 28 } },
+      { id: 'bottom-locked', label: 'Pull bottom, locked together', params: { pullTarget: 'bottom', m1: 2, m2: 4, fApp: 15, muS: 0.4, muK: 0.25, floorRough: false } },
+      { id: 'bottom-slip', label: 'Pull bottom, slipping', params: { pullTarget: 'bottom', m1: 2, m2: 4, fApp: 33, muS: 0.4, muK: 0.25, floorRough: false } },
+      { id: 'top-locked', label: 'Pull top, locked together', params: { pullTarget: 'top', m1: 2, m2: 4, fApp: 9, muS: 0.4, muK: 0.25, floorRough: false } },
+      { id: 'rest-pairs', label: 'At rest: normal pair', params: { pullTarget: 'bottom', m1: 2, m2: 4, fApp: 0, muS: 0.4, muK: 0.25, floorRough: false } },
     ],
-    guide: frictionGuide,
-  },
-  {
-    slug: 'newtons-third-law',
-    title: "Newton's 3rd Law",
-    shortTitle: "Newton's 3rd Law",
-    topicGroup: 'forces',
-    blurb: 'Equal-and-opposite contact pairs $\\vec{F}_{12} = -\\vec{F}_{21}$ for two blocks pushed side by side.',
-    icon: 'arrow-right',
-    simPath: '/simulations/newtons-third-law',
-    guidePath: '/guides/newtons-third-law',
-    learningGoalOneLiner: 'Distinguish a third-law pair from the net force that produces $\\vec{a}$.',
-    presets: [
-      { id: 'light-pushes-heavy', label: 'Light pushes heavy (1 : 4)', params: { m1: 1, m2: 4, F_app: 20, focus: 'both' } },
-      { id: 'heavy-pushes-light', label: 'Heavy pushes light (4 : 1)', params: { m1: 4, m2: 1, F_app: 20, focus: 'both' } },
-      { id: 'equal-masses', label: 'Equal masses', params: { m1: 2.5, m2: 2.5, F_app: 20, focus: 'both' } },
-    ],
-    guide: newtonsThirdLawGuide,
+    guide: stackedBlocksGuide,
   },
 
   // ── Unit 3: Work & Energy ──
